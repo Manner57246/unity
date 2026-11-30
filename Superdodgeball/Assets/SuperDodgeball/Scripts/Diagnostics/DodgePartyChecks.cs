@@ -35,10 +35,13 @@ namespace SuperDodgeball.Editor
             while(!App.Initialized)yield return null;App.ReturnHome("");App.BeginParty();App.ChooseSide(0,0);App.Room.crowd=App.Room.drops=false;Check(App.StartMatch(),"Start a complete team match");
             yield return new WaitForSeconds(.15f);
             Check(A.Kit.Skills==0 && DodgePartyEffects.Instance.LooseCount==4,"Changing rooms hold four free weapons and no pre-learned skills");
-            var shelf=FindObjectsByType<DodgeRestTarget>(FindObjectsSortMode.None).First(t=>t.Team==0 && t.Item==DodgeItem.ThunderPill);
-            DodgeBall.Spawn(shelf.transform.position-shelf.transform.forward*.7f,shelf.transform.forward*12,A,false,DodgeGame.Instance.ballMaterial);
-            yield return new WaitForSeconds(.15f);
-            Check(A.Kit.Item==DodgeItem.ThunderPill && App.Room.funds[0]==4,"A physical shot buys the pill with two team coins");
+            App.PlaceActor(0,DodgeLockerShop.CounterSpot(0),90);
+            int fundsBefore=App.Room.funds[0];
+            Check(DodgeLockerShop.InReach(A,0),"The player is at the home team's equipment counter");
+            Check(App.Trade(A,DodgeWeapon.Standard,DodgeItem.ThunderPill,false,out var receipt) && receipt.Contains("已购入"),
+                "The counter confirms the purchase");
+            Check(A.Kit.Item==DodgeItem.ThunderPill && App.Room.funds[0]==fundsBefore-2,
+                "The pill reaches the player's item slot and costs two team coins");
             for(int i=0;i<5;i++)App.PlaceActor(i,App.Clubhouse.CourtSpawn(App.Room.seats[i].team,i),0);
             yield return new WaitForSeconds(3.3f);
             Check(App.Page==DodgePage.Playing,"All players enter court before effects can be used");

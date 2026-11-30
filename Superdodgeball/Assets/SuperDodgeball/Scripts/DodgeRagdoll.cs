@@ -600,10 +600,14 @@ namespace SuperDodgeball
         public void SnapToPose()
         {
             if (!Ready) return;
+            // Snap the render transforms too. Interpolation can otherwise draw the head,
+            // shoes and ball at the previous court for one frame after a teleport.
+            pelvis.transform.SetPositionAndRotation(actor.upperBody.position, transform.rotation);
             pelvis.position = actor.upperBody.position;
             pelvis.rotation = transform.rotation;
             foreach (var bone in bones)
             {
+                bone.body.transform.SetPositionAndRotation(bone.target.position, bone.target.rotation);
                 bone.body.position = bone.target.position;
                 bone.body.rotation = bone.target.rotation;
                 bone.previousTargetPosition = bone.target.position;

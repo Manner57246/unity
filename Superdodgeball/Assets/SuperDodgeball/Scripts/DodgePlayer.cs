@@ -69,6 +69,21 @@ namespace SuperDodgeball
         void Update()
         {
             if (Replica) return;
+            if (DodgeApp.Active && DodgeApp.Instance.LessonInputLocked && actor.isPlayer)
+            {
+                if (RemoteControlled) RemoteInput.pressed=0;
+                frame=default;
+                float vertical=fallSpeed;
+                CancelForReferee();
+                actor.SetMovement(Vector2.zero);
+                actor.SetDive(0);
+                if (motor.enabled && DodgeGame.SimulationActive)
+                {
+                    fallSpeed=motor.isGrounded?-2f:Mathf.Min(0,vertical)-DodgeDiveMotion.Gravity*Time.deltaTime;
+                    motor.Move(Vector3.up*fallSpeed*Time.deltaTime);
+                }
+                return;
+            }
             if (DodgeReferee.Restricted(actor)) { CancelForReferee(); return; }
             frame = RemoteControlled ? RemoteInput : DodgeInput.Read(view);
             if (RemoteControlled) RemoteInput.pressed = 0;
@@ -134,6 +149,11 @@ namespace SuperDodgeball
             move = Vector2.ClampMagnitude(move, 1f);
             Quaternion heading = Quaternion.Euler(0f, ViewYaw, 0f);
             Vector3 direction = heading * new Vector3(move.x, 0f, move.y);
+            if (frame.Down(DodgeButtons.Dive) && DodgeTactics.Active(actor,DodgeTactic.SpringKnees) && dive.Rebound(ref fallSpeed))
+            {
+                if(direction.sqrMagnitude>.05f) diveDirection=direction.normalized;
+                game.EmitFoam(transform.position,Vector3.up,8,1f);
+            }
             if (frame.Down(DodgeButtons.Dive) && !IsDiving && !DodgeVenueDirector.InUpdraft && motor.isGrounded && Time.time >= nextDive && burstLeft == 0 && !IsShaping)
             {
                 diveDirection = direction.sqrMagnitude > 0.05f ? direction.normalized : heading * Vector3.forward;
@@ -148,7 +168,7 @@ namespace SuperDodgeball
                 game.PlayTone(250f, 0.09f, 0.05f);
             }
 
-            float speed = moveSpeed * (IsShaping ? 0.3f : IsAiming ? Mathf.Lerp(0.68f, 0.36f, Charge) : 1f) * (Time.time < dodgeEnd ? 0.6f : 1f);
+            float speed = moveSpeed * (IsShaping ? 0.3f : IsAiming ? (DodgeTactics.Active(actor,DodgeTactic.ChargeRun) ? Mathf.Lerp(.9f,.7f,Charge) : Mathf.Lerp(.68f,.36f,Charge)) : 1f) * (Time.time < dodgeEnd ? 0.6f : 1f);
             speed*=actor.Kit.RetreatSpeed(direction)*Mathf.Lerp(1f,.55f,actor.Kit.FlatAmount);
             Vector3 desiredVelocity = direction * speed;
             if (IsDiving)
@@ -244,9 +264,11 @@ namespace SuperDodgeball
         {
             if (DodgeReferee.Restricted(actor) || actor.Kit.PantLeft>0 || actor.Kit.BiteLeft>0) return false;
             if (Replica || !ControlsActive || Time.time < nextShot || burstLeft > 0 || DodgeGame.Instance.RoundOver || IsDiving || IsShaping || actor.IsStunned
-                || (DodgeApp.Active && DodgeApp.Instance.Page != DodgePage.Lobby && DodgeApp.Instance.Page != DodgePage.Playing && !(DodgeApp.Instance.Page==DodgePage.Staging && DodgeRestTarget.CanAim(actor,frame.aim)))) return false;
+                || (DodgeApp.Active && DodgeApp.Instance.Page != DodgePage.Lobby && DodgeApp.Instance.Page != DodgePage.Tutorial && DodgeApp.Instance.Page != DodgePage.Playing && !(DodgeApp.Instance.Page==DodgePage.Staging && DodgeRestTarget.CanAim(actor,frame.aim)))) return false;
             float power = Charge;
-            queuedWeapon = DodgeApp.Active && DodgeApp.Instance.Page!=DodgePage.Playing ? DodgeWeapon.Standard : actor.Arsenal.ConsumeAttack();
+            var app=DodgeApp.Instance;
+            queuedWeapon = !DodgeApp.Active || app.MatchRunning || app.LessonBatDrill || app.LessonItemDrill
+                ? actor.Arsenal.ConsumeAttack() : DodgeWeapon.Standard;
             queuedBurst = queuedWeapon == DodgeWeapon.Burst;
             burstCharge = power;
             burstLeft = queuedBurst ? 5 : 1;

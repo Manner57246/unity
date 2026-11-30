@@ -21,6 +21,31 @@ namespace SuperDodgeball
             }
         }
 
+        internal void SetVenuePaint(DodgeVenue venue)
+        {
+            bool warehouse=venue==DodgeVenue.Warehouse;
+            foreach(var paint in paints)
+            {
+                if(!paint.renderer)continue;
+                Color industrial;
+                switch(paint.renderer.name)
+                {
+                    case "Indoor side wall":
+                    case "Indoor end wall upper":
+                        industrial=warehouse?new Color(.54f,.51f,.43f):new Color(.43f,.53f,.57f); break;
+                    case "End wall team band":
+                    case "Wall upper band":
+                        industrial=warehouse?new Color(.80f,.53f,.21f):new Color(.38f,.68f,.69f); break;
+                    case "Indoor pilaster":
+                    case "Team colour lower wall":
+                    case "End wall beside doorway":
+                        industrial=warehouse?new Color(.32f,.36f,.35f):new Color(.25f,.35f,.41f); break;
+                    default: continue;
+                }
+                DodgeWardrobe.Tint(paint.renderer,venue==DodgeVenue.Gym?CourtPaint(paint):industrial);
+            }
+        }
+
         void DressCourt()
         {
             var maple = Resources.Load<Material>("Court/MapleCourt");

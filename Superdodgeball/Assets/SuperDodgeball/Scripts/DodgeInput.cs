@@ -17,6 +17,7 @@ namespace SuperDodgeball
         {
             var k = Keyboard.current; var m = Mouse.current;
             var input = new DodgeInput { yaw = view.Yaw, pitch = view.Pitch, aim = view.AimPoint };
+            if (DodgeTrainingRange.IsOpen) return input;
             if (k == null || m == null || !DodgeGame.InputCaptured) return input;
             input.move = Vector2.ClampMagnitude(new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0)), 1f);
             if (m.rightButton.isPressed) input.held |= DodgeButtons.Aim;

@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace SuperDodgeball
 {
-    public enum DodgePage { Home, Join, Lobby, Countdown, Playing, Results, Staging }
+    public enum DodgePage { Home, Join, Lobby, Countdown, Playing, Results, Staging, Tutorial }
     public enum DodgeSeatKind { Empty, Human, Bot }
     [Serializable] public sealed class DodgeSeatInfo
     {
@@ -50,10 +50,10 @@ namespace SuperDodgeball
         public bool Online => Net && Net.Online;
         public bool IsHost => !IsClient;
         public bool Paused { get; private set; }
-        public bool Walkable => Page == DodgePage.Lobby || Page == DodgePage.Staging || Page == DodgePage.Countdown || Page == DodgePage.Playing;
+        public bool Walkable => Page == DodgePage.Tutorial || Page == DodgePage.Lobby || Page == DodgePage.Staging || Page == DodgePage.Countdown || Page == DodgePage.Playing;
         public bool SimulationRunning => initialized && Walkable && (!Paused || Online);
         public bool MatchRunning => initialized && Page == DodgePage.Playing;
-        public bool ShowReticle => Walkable && !Paused && !settingsOpen && !helpOpen;
+        public bool ShowReticle => Walkable && !Paused && !settingsOpen && !helpOpen && !DodgeLockerShop.IsOpen && !DodgeTrainingRange.IsOpen && !LessonInputLocked;
         public DodgeClubhouse Clubhouse { get; private set; }
         public DodgeReferee Referee { get; private set; }
         public DodgeStadium Stadium {get;private set;}
@@ -132,13 +132,21 @@ namespace SuperDodgeball
         void Update()
         {
             if (!initialized || BypassForChecks) return;
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            bool escape = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+            if (escape && lessonPrompt != LessonPrompt.None) { CancelLessonPrompt(); return; }
+            if (escape && DodgeTrainingRange.IsOpen) { DodgeTrainingRange.Close(true); return; }
+            if (escape && !DodgeLockerShop.ConsumesEscape)
             {
                 if (settingsOpen || helpOpen) { settingsOpen = helpOpen = false; }
                 else if (Walkable) SetPaused(!Paused);
                 else if (Page == DodgePage.Join) CancelJoin();
             }
-            if (Walkable && !DodgeGame.InputCaptured && !Paused) Paused = true;
+            if (Walkable && !DodgeGame.InputCaptured && !Paused && !DodgeLockerShop.IsOpen && !DodgeTrainingRange.IsOpen) Paused = true;
+            if (LessonActive)
+            {
+                if (SimulationRunning) TickLesson(Time.deltaTime);
+                if (Page == DodgePage.Tutorial || LessonInputLocked) return;
+            }
             if (IsClient) return;
             UpdateClubhouse();
             if (Page == DodgePage.Countdown)
@@ -155,18 +163,16 @@ namespace SuperDodgeball
         }
 
         public int SeatOf(DodgeActor actor) => Actors == null ? -1 : Array.IndexOf(Actors, actor);
-        public void CreditHit(DodgeActor attacker, DodgeActor victim, bool bankShot = false)
+        public void CreditHit(DodgeActor attacker, DodgeActor victim)
         {
             if (IsClient || Page != DodgePage.Playing || !attacker || attacker == victim) return;
             int source = SeatOf(attacker), target = SeatOf(victim);
             if (source < 0 || target < 0 || Room.seats[source].kind == DodgeSeatKind.Empty || Room.seats[target].kind == DodgeSeatKind.Empty || SameTeam(attacker, victim)) return;
             attacker.Kit.Earn();
-            Room.seats[source].score += bankShot && HasTactic(attacker, DodgeTactic.BankShot) ? 2 : 1;
+            Room.seats[source].score += 1;
             Room.seats[target].hits++;
             PresentHit(Room.round, source, target);
             Net.SendHit(source, target);
-            attacker.Kit.RewardSupply(DodgeTactic.TeaSponsor);
-            victim.Kit.RewardSupply(DodgeTactic.PocketDecoy);
             if(Stadium)Stadium.DrawScreens();
         }
 
@@ -268,6 +274,8 @@ namespace SuperDodgeball
         public void ReturnHome(string message)
         {
             if (!initialized) return;
+            lessonPrompt = LessonPrompt.None; posterExit = -1f;
+            CloseLessonCourt();
             Net.Close(); Connecting = false; Paused = false; settingsOpen = helpOpen = false;
             Page = DodgePage.Home; LocalSlot = 0; Message = message; Room = new DodgeRoom();
             for (int i = 0; i < 5; i++) { Room.seats[i].kind = DodgeSeatKind.Bot; Room.seats[i].name = ""; }
@@ -368,7 +376,7 @@ namespace SuperDodgeball
         {
             if (!focused && initialized && Walkable) { Paused = true; game.UnlockInput(); }
         }
-        void OnDestroy() { Net?.Close(); if (Instance == this) Instance = null; BypassForChecks = false; DestroyUi(); }
+        void OnDestroy() { CloseLessonCourt(); Net?.Close(); if (Instance == this) Instance = null; BypassForChecks = false; DestroyUi(); }
         void OnApplicationQuit() => Net?.Close();
     }
 }

@@ -66,11 +66,12 @@ namespace SuperDodgeball
                 velocity=weapon==DodgeWeapon.Rocket?axis*28f:DodgeBall.SolveLaunchVelocity(origin,aim,Mathf.Lerp(20,34,power));
             }
             var ball=DodgeBall.Spawn(origin,velocity,actor,hostile,DodgeGame.Instance.ballMaterial,weapon,target);ball.SetPower(power);
-            if (weapon == DodgeWeapon.Standard && DodgeApp.Active && DodgeApp.Instance.MatchRunning && actor.Kit.TakeDouble())
+            if (weapon == DodgeWeapon.Standard && DodgeApp.Active && (DodgeApp.Instance.MatchRunning || DodgeApp.Instance.LessonItemDrill) && actor.Kit.TakeDouble())
             {
                 Vector3 angled = Quaternion.AngleAxis(12f, Vector3.up) * velocity;
                 var second = DodgeBall.Spawn(origin, angled, actor, hostile, DodgeGame.Instance.ballMaterial, weapon, target);
                 second.SetPower(power);
+                if (DodgeApp.Instance.LessonItemDrill) DodgeApp.Instance.RecordLessonDouble(actor);
             }
             return ball;
         }

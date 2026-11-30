@@ -137,8 +137,10 @@ namespace SuperDodgeball
         {
             var root=new GameObject(kind==DodgeGiftKind.Item?item.ToString():kind.ToString()).transform;
             root.SetParent(parent,false);
+            var venue=DodgeApp.Active && DodgeApp.Instance.Room.leg>0 ? DodgeApp.Instance.CurrentVenue : DodgeVenue.Gym;
+            bool field=venue==DodgeVenue.Warehouse || venue==DodgeVenue.Flume;
             if(kind==DodgeGiftKind.Ammo) DodgeWeaponArt.Model(root,DodgeWeaponArt.Prop.FoamAmmo);
-            else if(kind==DodgeGiftKind.Zeus) DodgeWeaponArt.Model(root,DodgeWeaponArt.Prop.Thundercloud);
+            else if(kind==DodgeGiftKind.Zeus) DodgeWeaponArt.Model(root,field?DodgeWeaponArt.Prop.CloudSample:DodgeWeaponArt.Prop.Thundercloud);
             else if(kind==DodgeGiftKind.Peel) DodgePartyVisuals.Item(root,DodgeItem.Banana);
             else if(kind==DodgeGiftKind.Soap || item==DodgeItem.Soap)
             {
@@ -149,7 +151,17 @@ namespace SuperDodgeball
             else if(kind==DodgeGiftKind.Skill)
             {
                 DodgePartyVisuals.Part(root,PrimitiveType.Cube,Vector3.zero,new Vector3(.78f,.88f,.075f),DodgePartyVisuals.Cream);
-                DodgePartyVisuals.Part(root,PrimitiveType.Cube,Vector3.up*.18f,new Vector3(.4f,.31f,.084f),DodgePartyVisuals.Mint);
+                if(field)
+                {
+                    // Clip and coloured header distinguish the facility's operating card on both faces.
+                    var stripe=venue==DodgeVenue.Warehouse?new Color(.91f,.66f,.31f):new Color(.45f,.74f,.74f);
+                    DodgePartyVisuals.Part(root,PrimitiveType.Cube,Vector3.up*.16f,new Vector3(.71f,.21f,.084f),stripe);
+                    DodgePartyVisuals.Part(root,PrimitiveType.Cube,Vector3.up*.40f,new Vector3(.31f,.09f,.12f),DodgePartyVisuals.Dark);
+                    foreach(int side in new[]{-1,1})
+                        DodgeApp.Instance.Clubhouse.WorldLabel("Card issuer",root,new Vector3(0,.16f,side*.05f),
+                            venue==DodgeVenue.Warehouse?"工序卡":"试验卡",.028f,DodgePartyVisuals.Dark,side<0?0:180);
+                }
+                else DodgePartyVisuals.Part(root,PrimitiveType.Cube,Vector3.up*.18f,new Vector3(.4f,.31f,.084f),DodgePartyVisuals.Mint);
                 if(DodgeApp.Active)
                     for(int side=-1;side<=1;side+=2)
                         DodgeApp.Instance.Clubhouse.WorldLabel("技能名",root,new Vector3(0,-.14f,side*.05f),DodgePartyKit.SkillNames[(int)skill],.035f,DodgePartyVisuals.Dark,side<0?0:180);

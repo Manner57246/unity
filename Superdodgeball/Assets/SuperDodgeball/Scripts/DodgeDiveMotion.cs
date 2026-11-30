@@ -13,8 +13,18 @@ namespace SuperDodgeball
         public float Elapsed { get; private set; }
         float flightSeconds, landingElapsed;
 
+        bool rebounded;
+        public bool Rebound(ref float verticalSpeed)
+        {
+            if (!Active || Airborne || rebounded) return false;
+            Begin(.70f,ref verticalSpeed);
+            rebounded=true;
+            return true;
+        }
+
         public void Begin(float duration, ref float verticalSpeed)
         {
+            rebounded=false;
             Active = Airborne = true;
             Elapsed = landingElapsed = 0f;
             flightSeconds = Mathf.Clamp(duration, .56f, .72f);

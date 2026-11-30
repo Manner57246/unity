@@ -155,8 +155,10 @@ namespace SuperDodgeball
         void Update()
         {
             if(!app || !app.Initialized || !root)return;
+            CheckCoachSeries();
             bool visible=DodgeApp.Active && (app.Page==DodgePage.Staging || app.Page==DodgePage.Countdown || app.Page==DodgePage.Playing || app.Page==DodgePage.Results);
             root.SetActive(visible);
+            SetOfficialVenue(visible && app.Room.leg > 0 ? app.CurrentVenue : DodgeVenue.Gym);
             if(!DodgeApp.Active)return;
             if(!app.IsClient && app.Page==DodgePage.Playing && app.SimulationRunning)Tick(Time.deltaTime);
             Sounds(app.Page==DodgePage.Playing);
@@ -194,11 +196,12 @@ namespace SuperDodgeball
                 if(trespass[i]>=TrespassLimit)BeginChase(i,false);
             }
         }
-        float FacingYaw => Phase==DodgeRefereePhase.Slacking ? 90+Mathf.Sin(Clock*.4f)*25 :
+        float FacingYaw => IndustrialDuty ? DutyFacingYaw : Phase==DodgeRefereePhase.Slacking ? 90+Mathf.Sin(Clock*.4f)*25 :
             Phase==DodgeRefereePhase.Warning ? Mathf.Lerp(90,-90,Mathf.SmoothStep(0,1,(WarningSeconds-Remaining-1.10f)/(WarningSeconds-1.10f))) : -90+Mathf.Sin(Clock*.7f)*22;
         public bool SeesItem(DodgeActor actor)
         {
-            if(!actor || !head || Phase==DodgeRefereePhase.Slacking)return false;
+            if(!actor || !head || Phase==DodgeRefereePhase.Slacking ||
+                (IndustrialDuty && Phase!=DodgeRefereePhase.Watching))return false;
             var eyes=head.position;
             var chest=actor.Puppet.BodyCenter+Vector3.up*.16f;
             var flat=Vector3.ProjectOnPlane(chest-eyes,Vector3.up);
@@ -236,8 +239,11 @@ namespace SuperDodgeball
             paper.localScale = new Vector3(Mathf.Lerp(1f, .10f, fold), 1f, 1f);
             paper.localRotation = Quaternion.Euler(72f, 0f, slack ? Mathf.Sin(Clock * 2.3f) * 4f : 0f);
             rightArm.localRotation=Quaternion.Euler(call?-160f:slack?-65f:warning?-100f:-10f,0,slack?-15f:-30f);
-            paper.gameObject.SetActive(slack || (warning && fold < 1f));cup.gameObject.SetActive(slack);card.gameObject.SetActive(call);
-            PoseCall(match,fold);DrawHalves(match);
+            paper.gameObject.SetActive(!IndustrialDuty && (slack || (warning && fold < 1f)));
+            cup.gameObject.SetActive(!IndustrialDuty && slack);card.gameObject.SetActive(!IndustrialDuty && call);
+            PoseCall(match,fold);
+            if(IndustrialDuty)PoseDuty(call);
+            DrawHalves(match);
             for(int slot=0;slot<5;slot++)
                 for(int side=0;side<2;side++)
                 {
@@ -261,6 +267,7 @@ namespace SuperDodgeball
         }
         void OnDestroy()
         {
+            if(radioSyllable)Destroy(radioSyllable);
             if(root)Destroy(root);foreach(var material in materials)if(material)Destroy(material);
         }
     }

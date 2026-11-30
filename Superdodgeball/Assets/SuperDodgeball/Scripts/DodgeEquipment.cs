@@ -81,11 +81,25 @@ namespace SuperDodgeball
                 }
         }
 
-        static bool CanHandle(DodgeActor actor)
+        internal void PlaceLessonBat(Vector3 position)
+        {
+            CreateWeapon(++nextWeaponId,DodgeWeapon.Bat,DodgeArsenal.Capacity(DodgeWeapon.Bat),
+                position,Quaternion.Euler(0,25,78),false);
+        }
+
+        internal bool FindLessonBat(out Vector3 location)
+        {
+            foreach (var pickup in weapons.Values)
+                if (pickup.kind==DodgeWeapon.Bat) { location=pickup.body.position; return true; }
+            location=default;
+            return false;
+        }
+
+        internal static bool CanHandle(DodgeActor actor)
         {
             var app = DodgeApp.Instance;
             if (!actor || !app.IsHost || !app.SimulationRunning ||
-                (app.Page != DodgePage.Staging && app.Page != DodgePage.Playing) || !actor.isActiveAndEnabled ||
+                (app.Page != DodgePage.Staging && app.Page != DodgePage.Playing && !app.LessonBatDrill) || !actor.isActiveAndEnabled ||
                 actor.IsStunned || DodgeReferee.Restricted(actor) || actor.Kit.ArmedTime > 0 || actor.Kit.Swing > 0 ||
                 actor.Kit.PantLeft > 0 || actor.Kit.BiteLeft > 0) return false;
             var controller = actor.GetComponent<DodgePlayer>();

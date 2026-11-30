@@ -44,6 +44,23 @@ namespace SuperDodgeball
             Thunderbolt(m); m.Pop();
         }
 
+        // An open sample carrier leaves the lightning silhouette visible in flight.
+        static void CloudSample(CourtSketchMesh m)
+        {
+            Thundercloud(m);
+            m.Box(Indigo,new(0,-.43f,0),new(1.44f,.22f,.81f),.22f);
+            m.Box(Gold,new(0,-.33f,0),new(1.36f,.075f,.75f),.18f);
+            for(int side=-1;side<=1;side+=2)
+            {
+                var foot=new Vector3(side*.64f,-.36f,-.20f);
+                var top=new Vector3(side*.58f,.41f,-.19f);
+                m.Stick(Metal,foot,top,.098f);
+                m.Plum(Sea,top,new(.16f,.17f,.16f),10);
+            }
+            m.Stick(Metal,new(-.58f,.41f,-.19f),new(.58f,.41f,-.19f),.085f);
+            m.Box(Ivory,new(.31f,-.43f,.405f),new(.31f,.10f,.015f));
+        }
+
         static void Laurel(CourtSketchMesh m)
         {
             // Hair at the back remains visible in the normal over-the-shoulder camera.

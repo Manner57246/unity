@@ -236,7 +236,7 @@ namespace SuperDodgeball
             }
             if (heldBall)
             {
-                heldBall.localScale = Vector3.one * (0.34f + charge * 0.055f) / transform.localScale.x;
+                heldBall.localScale = Vector3.one * (0.34f + charge * 0.055f) * (DodgeTactics.Active(this,DodgeTactic.BigBall) && Arsenal.Selected==DodgeWeapon.Standard && !(zeus && zeus.Transformed) ? 1.35f : 1f) / transform.localScale.x;
                 heldBall.gameObject.SetActive(DodgeGame.IsReplica ? replicaHeldVisible : Time.time - releasedAt > 0.34f && DiveAmount < 0.3f && ShapeAmount < 0.1f && !IsStunned);
             }
         }

@@ -57,7 +57,7 @@ namespace SuperDodgeball
             frame.localPosition=new Vector3(0,0,sign*22);
             frame.localRotation=Quaternion.Euler(0,team==0?180:0,0);
             var architecture=SideFrame(frame,"Room envelope",0);
-            architecture.localScale=new Vector3(DodgeCourt.RestHalfWidth/6f,1,1);
+            DodgeTrainingRange.Build(frame,team);
             var lockers=SideFrame(frame,"Locker side",-DodgeCourt.RestSideExtension);
             var booth=SideFrame(frame,"Changing side",DodgeCourt.RestSideExtension);
             int kit=team==0?Blue:Rust;
@@ -88,6 +88,9 @@ namespace SuperDodgeball
                 Block(booth,"Cubicle partition",new Vector3(4.92f,1.25f,z),new Vector3(1.86f,2.5f,.095f));
             Block(booth,"Gathered curtain",new Vector3(CubicleFront,1.25f,.82f),new Vector3(.12f,2.4f,1.04f));
             Block(lockers,"Laundry basket",new Vector3(-5.2f,.42f,3.34f),new Vector3(.73f,.84f,.74f));
+            DodgeCameraObstacle.Box(frame, "Locker ceiling", new Vector3(0, 5.68f, 0), new Vector3(11.92f + 2 * DodgeCourt.RestSideExtension, .26f, 9.6f));
+            DodgeCameraObstacle.Box(booth, "Changing booth rail and sign", new Vector3(3.85f, 2.72f, 1.66f), new Vector3(.2f, .55f, 2.7f));
+            DodgeCameraObstacle.Box(lockers, "Bench kit bag", new Vector3(-4.20f, .95f, -1.12f), new Vector3(.68f, .65f, .98f));
             WorldLabel("Changing booth sign",booth,new Vector3(3.77f,2.79f,1.66f),"更衣间  /  C 换装",.038f,draftInk,90);
             for(int i=0;i<6;i++)
             {
@@ -101,10 +104,27 @@ namespace SuperDodgeball
                 WorldLabel("Medical log",booth,new Vector3(5.64f,1.98f,-3.0f),"队医登记",.051f,draftInk,90);
                 WorldLabel("Medical log entry",booth,new Vector3(5.64f,1.66f,-3.0f),"本场用量   0",.042f,draftInk,90);
             }
+            var directions=new CourtSketchMesh();
+            for(int side=-1;side<=1;side+=2)
+            {
+                int ink=side<0?Blue:Rust;
+                for(int n=0;n<3;n++)
+                {
+                    float x=side*(2.6f+n*.52f);
+                    directions.Ground(ink,.026f,new Vector2(x,-.74f),new Vector2(x+side*.18f,-.74f),
+                        new Vector2(x+side*.44f,-.53f),new Vector2(x+side*.26f,-.53f));
+                    directions.Ground(ink,.026f,new Vector2(x+side*.26f,-.53f),new Vector2(x+side*.44f,-.53f),
+                        new Vector2(x+side*.18f,-.32f),new Vector2(x,-.32f));
+                }
+                directions.Box(ink,new Vector3(side*6.75f,3.85f,4.53f),new Vector3(2.16f,.46f,.09f));
+                WorldLabel("Department direction",frame,new Vector3(side*6.75f,3.85f,4.465f),
+                    side<0?"◀  试训场":"装备商店  ▶",.048f,Color.white);
+            }
+            roomMeshes.Add(directions.BakeSurfaces("Department lettering and floor arrows",frame,RoomFinish));
             for(int side=-1;side<=1;side+=2)
             {
                 var lamp=new GameObject("Locker room practical light",typeof(Light));
-                lamp.transform.SetParent(frame,false);lamp.transform.localPosition=new Vector3(side*2.9f,4.4f,-.15f);
+                lamp.transform.SetParent(frame,false);lamp.transform.localPosition=new Vector3(side*6.3f,4.4f,-.15f);
                 var bulb=lamp.GetComponent<Light>();bulb.type=LightType.Spot;bulb.range=9.2f;
                 lamp.transform.localRotation=Quaternion.LookRotation(new Vector3(side*.16f,-1,-.10f));
                 bulb.spotAngle=117;bulb.innerSpotAngle=68;
@@ -127,29 +147,33 @@ namespace SuperDodgeball
 
         static void RoomEnvelope(CourtSketchMesh m,int kit)
         {
+            const float half = DodgeCourt.RestHalfWidth - .16f;
+            int columns = Mathf.RoundToInt(2 * half / 1.16f);
+            float pitch = 2 * half / columns;
             // The visible terrazzo skin ends at the threshold. The original slab handles gameplay collisions.
-            m.Face(Speckle,new Vector3(-5.84f,.007f,-4.65f),new Vector3(-5.84f,.007f,4.69f),
-                new Vector3(5.84f,.007f,4.69f),new Vector3(5.84f,.007f,-4.65f));
-            for(int x=0;x<10;x++)for(int z=0;z<8;z++)
+            m.Face(Speckle,new Vector3(-half,.007f,-4.65f),new Vector3(-half,.007f,4.69f),
+                new Vector3(half,.007f,4.69f),new Vector3(half,.007f,-4.65f));
+            for(int x=0;x<columns;x++)for(int z=0;z<8;z++)
             {
-                float left=-5.83f+x*1.166f, near=-4.64f+z*1.165f, right=left+1.153f, far=near+1.15f;
+                float left=-half+x*pitch, near=-4.64f+z*1.165f, right=left+pitch-.013f, far=near+1.15f;
                 m.Face((x+z*3)%7==0?0xb4b3a3:Field,new Vector3(left,.013f,near),new Vector3(left,.013f,far),
                     new Vector3(right,.013f,far),new Vector3(right,.013f,near));
             }
             var seed=new System.Random(23);
-            for(int n=0;n<270;n++)
+            for(int n=0;n<columns*27;n++)
             {
-                float x=(float)seed.NextDouble()*11.4f-5.7f,z=(float)seed.NextDouble()*9.1f-4.52f;
+                float x=((float)seed.NextDouble()*2-1)*(half-.14f),z=(float)seed.NextDouble()*9.1f-4.52f;
                 float s=.012f+(float)seed.NextDouble()*.025f;
                 m.Face(n%3==0?0xd1cebb:Speckle,new Vector3(x,.015f,z),new Vector3(x+s,.015f,z+s*.8f),new Vector3(x+s*1.55f,.015f,z-.004f));
             }
-            m.Box(Plaster,new Vector3(0,4.28f,4.82f),new Vector3(11.69f,2.95f,.18f));
-            m.Box(Grout,new Vector3(0,.12f,4.68f),new Vector3(11.67f,.23f,.10f));
-            m.Box(kit,new Vector3(0,5.30f,4.67f),new Vector3(11.69f,.11f,.10f));
-            Clock(m,new Vector3(-4.73f,4.58f,4.63f));
+            m.Box(Plaster,new Vector3(0,4.28f,4.82f),new Vector3(11.69f+2*DodgeCourt.RestSideExtension,2.95f,.18f));
+            m.Box(Grout,new Vector3(0,.12f,4.68f),new Vector3(11.67f+2*DodgeCourt.RestSideExtension,.23f,.10f));
+            m.Box(kit,new Vector3(0,5.30f,4.67f),new Vector3(11.69f+2*DodgeCourt.RestSideExtension,.11f,.10f));
+            Clock(m,new Vector3(-4.73f-DodgeCourt.RestSideExtension,4.58f,4.63f));
             // Opaque bases, tiled lower walls and translucent-looking clerestory panes.
             for(int side=-1;side<=1;side+=2)
             {
+                m.Push(Vector3.right*(side*DodgeCourt.RestSideExtension));
                 m.Box(Plaster,new Vector3(side*5.89f,3.69f,0),new Vector3(.15f,3.97f,9.48f));
                 m.Box(Grout,new Vector3(side*5.82f,.87f,0),new Vector3(.04f,1.73f,9.48f));
                 for(int row=0;row<4;row++)for(int col=0;col<16;col++)
@@ -165,15 +189,16 @@ namespace SuperDodgeball
                     m.Box(Chrome,new Vector3(side*5.626f,3.47f,z),new Vector3(.035f,.035f,1.39f));
                 }
                 m.Box(Wood,new Vector3(side*5.64f,3.045f,-.32f),new Vector3(.28f,.10f,7.78f));
+                m.Pop();
                 for(int i=0;i<2;i++)
                 {
                     float z=-2.50f+i*4.72f;
-                    m.Box(Rail,new Vector3(side*2.90f,5.50f,z),new Vector3(.30f,.14f,2.1f));
-                    m.Box(Sun,new Vector3(side*2.90f,5.412f,z),new Vector3(.21f,.055f,1.98f));
+                    m.Box(Rail,new Vector3(side*6.3f,5.50f,z),new Vector3(.30f,.14f,2.1f));
+                    m.Box(Sun,new Vector3(side*6.3f,5.412f,z),new Vector3(.21f,.055f,1.98f));
                 }
             }
-            m.Box(Plaster,new Vector3(0,5.72f,0),new Vector3(11.92f,.20f,9.6f));
-            for(int i=0;i<4;i++)m.Box(0xb3b3a3,new Vector3(0,5.592f,-4.2f+i*2.8f),new Vector3(11.8f,.08f,.09f));
+            m.Box(Plaster,new Vector3(0,5.72f,0),new Vector3(11.92f+2*DodgeCourt.RestSideExtension,.20f,9.6f));
+            for(int i=0;i<4;i++)m.Box(0xb3b3a3,new Vector3(0,5.592f,-4.2f+i*2.8f),new Vector3(11.8f+2*DodgeCourt.RestSideExtension,.08f,.09f));
         }
         static void Clock(CourtSketchMesh m,Vector3 at)
         {

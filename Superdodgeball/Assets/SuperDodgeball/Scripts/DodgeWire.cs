@@ -33,6 +33,7 @@ namespace SuperDodgeball
             public int Slot = -1;
             public float AcceptedAt, LastInputAt;
             public int Messages;
+            public int LastShopRequest;
             public float WindowAt;
             public bool Closed => Volatile.Read(ref stopped) != 0;
             public Peer(DodgeWire owner, TcpClient socket)

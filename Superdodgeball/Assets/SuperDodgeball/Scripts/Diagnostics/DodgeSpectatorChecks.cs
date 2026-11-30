@@ -35,7 +35,7 @@ namespace SuperDodgeball.Editor
         IEnumerator Checks()
         {
             while(!App.Initialized)yield return null;
-            App.ReturnHome("");App.BeginParty();App.ChooseSide(0,0);App.Room.crowd=App.Room.drops=false;App.StartMatch();
+            App.ReturnHome("");App.BeginParty();App.ChooseSide(0,0);App.Room.venue=DodgeVenue.Gym;App.Room.crowd=App.Room.drops=false;App.StartMatch();
             crowd=FindFirstObjectByType<DodgeCrowd>();crowd.Automatic=false;
             for(int i=0;i<5;i++)App.PlaceActor(i,App.Clubhouse.CourtSpawn(App.Room.seats[i].team,i),App.Room.seats[i].team==0?0:180);
             yield return new WaitForSeconds(3.3f);Check(App.Page==DodgePage.Playing,"Enter a real match in the indoor stadium");

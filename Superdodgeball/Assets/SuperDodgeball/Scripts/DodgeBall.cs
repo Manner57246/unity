@@ -24,7 +24,7 @@ namespace SuperDodgeball
         DodgeSpectator audienceSource;
         public bool Replica;
         public int NetworkId;
-        public float CollisionRadius => Weapon == DodgeWeapon.Bowling ? 0.265f : Weapon==DodgeWeapon.Coil ? .39f : Radius;
+        public float CollisionRadius => Weapon == DodgeWeapon.Bowling ? 0.265f : Weapon==DodgeWeapon.Coil ? .39f : Radius * (bigBall ? 1.35f : 1f);
         readonly HashSet<DodgeActor> nearDodges=new HashSet<DodgeActor>();
         bool countedDodge;
         bool tracksPlayerDodge;
@@ -32,7 +32,21 @@ namespace SuperDodgeball
         Vector3 spawnPoint;
         float lifetime = 6f;
         float squash;
-        bool settled, banked, usedSkip;
+        bool settled, usedSkip;
+        bool bigBall;
+        internal byte VisualFlags => (byte)((bigBall ? 1 : 0) | (trackingTarget ? 2 : 0));
+        bool goldTrail;
+        internal void ApplyBallLook(byte flags)
+        {
+            bigBall=(flags & 1)!=0;
+            if(!IsEgg && Weapon==DodgeWeapon.Standard && Replica)
+                transform.localScale=Vector3.one*(2*CollisionRadius);
+            bool tracking=(flags & 2)!=0;
+            if(tracking==goldTrail || !trail)return;
+            goldTrail=tracking;
+            SetPower(Power);
+        }
+        DodgeActor trackingTarget;
         TrailRenderer trail;
         readonly RaycastHit[] hits = new RaycastHit[64];
         readonly Collider[] overlaps = new Collider[32];
@@ -65,6 +79,20 @@ namespace SuperDodgeball
             ball.GetComponent<Renderer>().sharedMaterial = material;
             var projectile = ball.AddComponent<DodgeBall>();
             projectile.Weapon = weapon;
+            projectile.bigBall = weapon == DodgeWeapon.Standard && DodgeTactics.Active(source,DodgeTactic.BigBall);
+            if (weapon == DodgeWeapon.Standard && DodgeTactics.Active(source,DodgeTactic.FinalBall) && !DodgeGame.IsReplica)
+            {
+                float best = .5f;
+                foreach (var opponent in DodgeApp.Instance.Actors)
+                {
+                    if (!opponent || !opponent.gameObject.activeSelf || !DodgeApp.Instance.CanHurt(source,opponent)) continue;
+                    Vector3 target = opponent.Puppet.BodyCenter;
+                    float alignment = Vector3.Dot(speed.normalized,(target-origin).normalized);
+                    if (alignment <= best || !DodgePartyEffects.LineClear(origin,target)) continue;
+                    best = alignment;
+                    projectile.trackingTarget = opponent;
+                }
+            }
             if(source && DodgeCombat.IsLauncher(weapon))source.Kit.KickLauncher();
             ball.transform.localScale = Vector3.one * projectile.CollisionRadius * 2f;
             if (weapon != DodgeWeapon.Standard)
@@ -119,6 +147,7 @@ namespace SuperDodgeball
                 trail.startColor = DodgeStorm.Gold; trail.endColor = new Color(.38f,.65f,1,0);
                 trail.time = .105f;
             }
+            projectile.ApplyBallLook(projectile.VisualFlags);
             return projectile;
         }
 
@@ -126,6 +155,11 @@ namespace SuperDodgeball
         {
             Power = Mathf.Clamp01(power);
             if (!trail || Weapon == DodgeWeapon.Thunderbolt) return;
+            if(goldTrail)
+            {
+                trail.startColor=new Color(1f,.69f,.12f); trail.startWidth=.24f;trail.time=.21f;
+                return;
+            }
             trail.time = Mathf.Lerp(0.10f, 0.16f, Power);
             trail.startWidth = Mathf.Lerp(0.16f, 0.26f, Power);
             trail.startColor = Color.Lerp(new Color(1f, .94f, .60f), new Color(1f, .99f, .82f), Power);
@@ -202,6 +236,14 @@ namespace SuperDodgeball
             // Pose transforms are driven in Update, so synchronize before querying hitboxes.
             Physics.SyncTransforms();
             Vector3 position = transform.position;
+            if (trackingTarget && IsDangerous && BounceCount==0)
+            {
+                Vector3 to = trackingTarget.Puppet.BodyCenter-position;
+                if (!trackingTarget.gameObject.activeSelf || Vector3.Dot(to,velocity)<=0 || !DodgePartyEffects.LineClear(position,trackingTarget.Puppet.BodyCenter))
+                    trackingTarget=null;
+                else velocity=Vector3.RotateTowards(velocity,to.normalized*velocity.magnitude,1.65f*Time.fixedDeltaTime,0f);
+            }
+            if (goldTrail && (!trackingTarget || BounceCount>0 || !IsDangerous)) { trackingTarget=null; ApplyBallLook(VisualFlags); }
             Vector3 reflectionEnd=position+velocity*Time.fixedDeltaTime;
             if(Trace(position,reflectionEnd,radius,owner,hits,out RaycastHit initialStop,out DodgeActor initialActor,IsDangerous,IsDangerous && owner,audienceSource))reflectionEnd=position+(reflectionEnd-position).normalized*initialStop.distance;
             if(IsDangerous && TryReflect(position,reflectionEnd))return;
@@ -231,7 +273,7 @@ namespace SuperDodgeball
                     if (normal.sqrMagnitude < 0.00001f) normal = Vector3.up;
                     normal.Normalize();
                     position = point + normal * (radius + 0.015f);
-                    if (Vector3.Dot(velocity, normal) < 0f) Bounce(point, normal);
+                    if (Vector3.Dot(velocity, normal) < 0f) Bounce(point, normal, overlaps[i]);
                     if (!enabled) return;
                 }
             }
@@ -260,7 +302,7 @@ namespace SuperDodgeball
                     var spectator=hit.collider.GetComponent<DodgeSpectatorHitbox>();
                     if(spectator)HitSpectator(hit.point,spectator.spectator);
                     else if (actor) HitBody(hit.point, actor);
-                    else Bounce(hit.point, hit.normal);
+                    else Bounce(hit.point, hit.normal, hit.collider);
                     if (!enabled) return;
                     remaining = Mathf.Max(0f, remaining - elapsed);
                     if (settled) break;
@@ -309,7 +351,7 @@ namespace SuperDodgeball
             bool launched = actor.ReceiveHit(point, owner && owner.isPlayer, velocity * .23f + Vector3.up * 1.2f,
                 Weapon == DodgeWeapon.Bowling ? 9.2f + Power * 0.8f : 0f);
             if (launched && Weapon==DodgeWeapon.Coil)actor.Kit.Flatten(true);
-            if (launched && DodgeApp.Active) DodgeApp.Instance.CreditHit(owner, actor, banked && Weapon == DodgeWeapon.Standard);
+            if (launched && DodgeApp.Active) DodgeApp.Instance.CreditHit(owner, actor);
             var bot = actor.GetComponent<DodgeBot>();
             if (launched && bot) bot.RememberAttacker(owner);
             if (launched && Weapon == DodgeWeapon.Bowling)
@@ -368,7 +410,7 @@ namespace SuperDodgeball
                 Vector3 center=actor.transform.position+Vector3.up*1.2f,delta=to-from;
                 float t=delta.sqrMagnitude<.001f?0:Mathf.Clamp01(Vector3.Dot(center-from,delta)/delta.sqrMagnitude);
                 if(Vector3.Distance(center,from+delta*t)>1.65f || Vector3.Dot(velocity,center-from)<=0 || !DodgePartyEffects.LineClear(from,center))continue;
-                banked=false;usedSkip=false;owner=actor;hostile=!actor.isPlayer;velocity=Weapon==DodgeWeapon.Thunderbolt?(actor.Kit.SwingAim-from).normalized*Mathf.Max(23f,velocity.magnitude):Weapon==DodgeWeapon.Rocket?(actor.Kit.SwingAim-from).normalized*28f:SolveLaunchVelocity(from,actor.Kit.SwingAim,Mathf.Max(22,velocity.magnitude));
+                trackingTarget=null;usedSkip=false;owner=actor;hostile=!actor.isPlayer;velocity=Weapon==DodgeWeapon.Thunderbolt?(actor.Kit.SwingAim-from).normalized*Mathf.Max(23f,velocity.magnitude):Weapon==DodgeWeapon.Rocket?(actor.Kit.SwingAim-from).normalized*28f:SolveLaunchVelocity(from,actor.Kit.SwingAim,Mathf.Max(22,velocity.magnitude));
                 if((Weapon==DodgeWeapon.Rocket || Weapon==DodgeWeapon.Thunderbolt) && velocity.sqrMagnitude>.001f)transform.rotation=Quaternion.LookRotation(velocity);initialDirection=velocity.normalized;countedDodge=true;
                 DodgeGame.Instance.EmitFoam(from,velocity.normalized,6,1);return true;
             }
@@ -395,19 +437,21 @@ namespace SuperDodgeball
             IsDangerous=false;enabled=false;Destroy(gameObject);return true;
         }
 
-        void Bounce(Vector3 point, Vector3 normal)
+        void Bounce(Vector3 point, Vector3 normal, Collider surface)
         {
+            if (IsDangerous && DodgeApp.Active && DodgeApp.Instance.HitLessonPad(this,surface,point))
+            { IsDangerous=false; enabled=false; Destroy(gameObject); return; }
             if (IsEgg) { BreakEgg(point); return; }
             if (Weapon==DodgeWeapon.Thunderbolt && IsDangerous) { ThunderImpact(point, normal, null); return; }
             if (Weapon==DodgeWeapon.Rocket && IsDangerous){RocketBurst(point+normal*.08f,null,null);return;}
             float impactSpeed = Mathf.Abs(Vector3.Dot(velocity, normal));
             bool standard = IsDangerous && Weapon == DodgeWeapon.Standard && owner && DodgeApp.Active && DodgeApp.Instance.MatchRunning;
-            if (standard && Mathf.Abs(normal.y) < .35f) banked = true;
+            if (usedSkip) IsDangerous=false;
             if (standard && !usedSkip && normal.y > .85f && impactSpeed > 1f &&
-                DodgeApp.Instance.HasTactic(owner, DodgeTactic.Skipper))
+                DodgeApp.Instance.HasTactic(owner, DodgeTactic.BounceBall))
             {
                 usedSkip = true;
-                velocity = Vector3.ProjectOnPlane(velocity, normal) * .97f + normal * 2.1f;
+                velocity = Vector3.ProjectOnPlane(velocity, normal) * .97f + normal * Mathf.Clamp(impactSpeed*.85f, 5.4f, 8f);
                 DodgeGame.Instance.EmitFoam(point, normal, 7, 1f);
             }
             else velocity = Vector3.Reflect(velocity, normal) * (normal.y > 0.6f ? 0.62f : 0.76f);

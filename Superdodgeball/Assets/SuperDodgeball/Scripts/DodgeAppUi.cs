@@ -14,16 +14,17 @@ namespace SuperDodgeball
         static readonly Color Cream = new Color(1f,.975f,.91f);
         static readonly Color Mint = new Color(.51f,.84f,.75f);
         bool uiReady;
+        Texture2D matchPrint;
+        GUIStyle matchTitle, matchEnglish, matchAction, matchUtility;
+        float posterExit = -1f;
+        static readonly Color PosterGreen = new Color32(21,64,62,255);
+        static readonly Color MatchOrange = new Color32(255,172,91,255);
 
         internal static Font CreateUiFont(int size)
         {
-            if (Application.platform == RuntimePlatform.OSXEditor ||
-                Application.platform == RuntimePlatform.OSXPlayer)
-                return Resources.Load<Font>("Fonts/NotoSansSC-Regular") ??
-                       Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            return Font.CreateDynamicFontFromOSFont(
-                new[] { "Microsoft YaHei", "Microsoft YaHei UI", "Noto Sans CJK SC", "Arial" }, size);
+            var bundled = Resources.Load<Font>("Fonts/NotoSansSC-Regular");
+            if(bundled)return bundled;
+            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
         void EnsureUi()
@@ -31,6 +32,11 @@ namespace SuperDodgeball
             if (uiReady) return;
             uiReady = true;
             uiFont = CreateUiFont(24);
+            matchPrint = Resources.Load<Texture2D>("Court/HomeMatchPrint");
+            matchTitle = TextStyle(66, FontStyle.Bold, Cream);
+            matchEnglish = TextStyle(21, FontStyle.Bold, MatchOrange);
+            matchAction = TextStyle(26, FontStyle.Bold, PosterGreen);
+            matchUtility = TextStyle(19, FontStyle.Bold, Cream);
             panelTexture = Rounded(new Color(1f,.98f,.93f,.98f), 22);
             buttonTexture = Rounded(new Color(.87f,.93f,.89f), 14);
             hoverTexture = Rounded(new Color(.75f,.88f,.82f), 14);
@@ -75,17 +81,22 @@ namespace SuperDodgeball
         void OnGUI()
         {
             if (!initialized || BypassForChecks) return;
-            bool overlay = Paused || settingsOpen || helpOpen;
-            if (Walkable && !overlay) return;
+            bool overlay = Paused || settingsOpen || helpOpen || lessonPrompt != LessonPrompt.None;
+            bool lesson = LessonActive && !DodgeTrainingRange.IsOpen && !DodgeLockerShop.IsOpen;
+            if (Walkable && !overlay && !lesson) return;
             EnsureUi();
             int oldDepth = GUI.depth; GUI.depth = -20;
             var oldMatrix = GUI.matrix; var oldColor = GUI.color;
-            GUI.color = new Color(.13f,.22f,.25f, Page == DodgePage.Countdown ? .18f : .42f);
-            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture); GUI.color = Color.white;
+            GUI.color = new Color(.13f,.22f,.25f, Page == DodgePage.Home && !overlay ? .055f : Page == DodgePage.Countdown ? .18f : .42f);
+            if (!lesson || overlay) GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
+            GUI.color = Color.white;
             float scale = Mathf.Min(Screen.width/1280f,Screen.height/720f);
             GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width-1280f*scale)/2f,(Screen.height-720f*scale)/2f,0),Quaternion.identity,Vector3.one*scale);
-            if (settingsOpen) SettingsPage();
+            if (lessonPrompt != LessonPrompt.None) LessonInvitePage();
+            else if (settingsOpen) SettingsPage();
             else if (helpOpen) HelpPage();
+            else if (lesson && Paused) LessonPausePage();
+            else if (lesson) LessonPage();
             else if (Paused) PausePage();
             else switch (Page)
             {
@@ -104,14 +115,78 @@ namespace SuperDodgeball
 
         void HomePage()
         {
-            Card(72,92,490,535);
-            Label("SUPER\nDODGEBALL",110,120,440,167,titleStyle);
-            Label("软糖躲避球派对",113,284,410,44,headingStyle);
-            if(Button("开始游戏",112,365,410,62,true))BeginParty();
-            if(Button("庭院试打",112,440,410,48))NeighbourhoodCourt.Open();
-            if(Button("设置",112,498,198,48))settingsOpen=true;
-            if(Button("退出游戏",324,498,198,48))Application.Quit();
-            Notice(622,540,550);
+            float scale = Mathf.Min(Screen.width/1280f,Screen.height/720f);
+            float marginX = (Screen.width/scale-1280f)*.5f;
+            float marginY = (Screen.height/scale-720f)*.5f;
+            float departure = posterExit < 0 ? 0 : Mathf.Clamp01((Time.unscaledTime-posterExit)/.26f);
+            var canvas = GUI.matrix;
+            GUI.matrix *= Matrix4x4.Translate(new Vector3(-marginX-570f*departure*departure,0,0));
+            if(matchPrint) GUI.DrawTexture(new Rect(0,-marginY,550,720+2*marginY),matchPrint);
+            else HomeInk(new Rect(0,-marginY,520,720+2*marginY),PosterGreen);
+            Label("SUPER DODGEBALL",50,163,430,38,matchEnglish);
+            var sheet = GUI.matrix;
+            GUIUtility.RotateAroundPivot(-3,new Vector2(51,282));
+            var tint=GUI.color;
+            GUI.color=new Color(.31f,.58f,.51f);
+            Label("软糖",53,195,425,97,matchTitle);
+            Label("躲避球派对",53,268,425,97,matchTitle);
+            GUI.color=tint;
+            Label("软糖",50,191,425,97,matchTitle);
+            Label("躲避球派对",50,264,425,97,matchTitle);
+            GUI.matrix=sheet;
+            bool wasEnabled=GUI.enabled;
+            GUI.enabled=wasEnabled && posterExit<0;
+            if(HomeChoice("开始游戏",new Rect(53,399,371,65),true))posterExit=Time.unscaledTime;
+            if(HomeChoice("庭院试打",new Rect(53,479,371,58),false))NeighbourhoodCourt.Open();
+            if(HomeChoice("裁判教授 · 新生课",new Rect(53,541,371,43),false))BeginLesson();
+            if(HomeChoice("设置",new Rect(53,592,160,43),false))settingsOpen=true;
+            if(HomeChoice("退出游戏",new Rect(241,592,183,43),false))Application.Quit();
+            GUI.enabled=wasEnabled;
+            GUI.matrix=canvas;
+            if(!string.IsNullOrEmpty(Message))
+            {
+                Card(615,560,588,90);
+                Notice(636,574,546);
+            }
+            if(departure>=1f && Event.current.type==EventType.Repaint)
+            {
+                posterExit=-1f;
+                RequestGameStart();
+            }
+        }
+
+        static void HomeInk(Rect rect,Color color)
+        {
+            var previous=GUI.color;
+            GUI.color=color;
+            GUI.DrawTexture(rect,Texture2D.whiteTexture);
+            GUI.color=previous;
+        }
+
+        bool HomeChoice(string text,Rect rect,bool primary)
+        {
+            bool hover=GUI.enabled && rect.Contains(Event.current.mousePosition);
+            bool utility=rect.height<50;
+            Rect ink=rect;
+            if(hover){ink.x+=3;ink.y-=2;}
+            if(primary)
+            {
+                HomeInk(new Rect(rect.x+4,rect.y+5,rect.width,rect.height),new Color(.04f,.15f,.15f));
+                HomeInk(ink,hover?new Color(1f,.77f,.49f):MatchOrange);
+            }
+            else HomeInk(new Rect(ink.x,ink.yMax-2,ink.width,2),hover?MatchOrange:new Color(.46f,.61f,.52f));
+            Label(text,ink.x+(primary?19:2),ink.y+(utility?3:8),ink.width-48,ink.height-4,primary?matchAction:matchUtility);
+            if(!utility)
+            {
+                var saved=GUI.matrix;
+                var pivot=new Vector2(ink.xMax-23,ink.center.y);
+                GUIUtility.RotateAroundPivot(45,pivot);
+                Color color=primary?PosterGreen:Cream;
+                HomeInk(new Rect(pivot.x-11,pivot.y-8,13,3),color);
+                HomeInk(new Rect(pivot.x-1,pivot.y-8,3,13),color);
+                GUI.matrix=saved;
+            }
+            return GUI.Button(rect,GUIContent.none,GUIStyle.none);
         }
         void JoinPage()
         {
@@ -204,13 +279,13 @@ namespace SuperDodgeball
             Card(188,66,904,588); Label("把身体当成你的招牌动作",230,99,820,48,headingStyle);
             string[,] controls = { {"移动 / 镜头","WASD / 鼠标"},{"瞄准蓄力 / 投球","按住右键 / 点击左键"},{"向左 / 向右侧弯","Q / E"},{"L 型弯腰 / O 型卷身","按住 Z / X"},{"飞扑","空格"},{"普通球 / 已有特殊武器","1 / 2"},{"使用携带道具","F"},{"裁判摸鱼时起爆背心","R"},{"捡起 / 丢下武器","G / V"},{"更衣间内切换装扮","C / 用球砸衣柜"},{"暂停 / 返回","Esc"} };
             for(int i=0;i<controls.GetLength(0);i++) {Label(controls[i,0],233,160+i*31,400,32);Label(controls[i,1],692,160+i*31,350,32,smallStyle);}
-            Label("大厅两侧选队，房主砸大屏出发。每场三回合，按胜场决胜。每回合休息室有两把免费武器，用队费买装备、投球选全队战术。缺弹时看台会抛来橙色弹药，靠近或用普通球击中就能补弹。用球打中道具可收进道具栏，技能卡走近就能学。",233,505,815,64,smallStyle);
+            Label("大厅两侧选队，房主砸大屏出发。每场三回合，按胜场决胜。每回合休息室有两把免费武器，用队费买装备、投球选全队战术。缺弹时留意场边的落点圈。橙色弹药落地后可以靠近拾取，也能用普通球击中补弹。用球打中道具可收进道具栏，技能卡走近就能学。",233,505,815,64,smallStyle);
             if(Button("明白了",799,582,247,49,true)) helpOpen=false;
         }
         void DestroyUi()
         {
             foreach(var texture in new[]{panelTexture,buttonTexture,hoverTexture,accentTexture,fieldTexture}) if(texture) Destroy(texture);
-            if(uiFont) Destroy(uiFont);
+            uiFont=null;
         }
     }
 }

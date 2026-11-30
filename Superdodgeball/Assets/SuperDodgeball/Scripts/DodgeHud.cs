@@ -8,8 +8,9 @@ namespace SuperDodgeball
         public DodgeGame game;
         Texture2D eggSplat;
         Texture2D coughBubble;
-        GUIStyle olympianTime, kitStyle,venueStyle;
-        readonly GUIContent kitText = new GUIContent();
+        GUIStyle olympianTime, kitStyle,venueStyle,dutyStyle;
+        readonly GUIContent kitText = new GUIContent(), dutyText = new GUIContent();
+        string lastDutyLine, lastSpeaker;
         Camera matchCamera;
         static readonly Vector4[] SplatBlobs = { new Vector4(.26f,.55f,.19f,.27f), new Vector4(.15f,.43f,.13f,.16f),
             new Vector4(.34f,.7f,.12f,.16f), new Vector4(.72f,.76f,.15f,.17f),
@@ -52,12 +53,56 @@ namespace SuperDodgeball
                 {
                     var venue=DodgeApp.Instance.Venue;
                     if(venue && venue.Cue!=null)DrawVenueCue(venue);
+                    var referee=DodgeApp.Instance.Referee;
+                    if(referee && referee.VenueLine!=null)DrawDutyCaption(referee);
                     var local=DodgeApp.Instance.Actors[DodgeApp.Instance.LocalSlot];
                     if (local.Zeus.Transformed) DrawOlympianTime(local.Zeus.Remaining);
                     else if (!string.IsNullOrEmpty(local.Kit.CourtCaption))
                         DrawKitCard(local.Kit.CourtCaption, DodgeApp.Instance.Room.seats[DodgeApp.Instance.LocalSlot].team);
                 }
             }
+        }
+
+        void DrawDutyCaption(DodgeReferee referee)
+        {
+            var safe=Screen.safeArea;
+            float unit=Mathf.Min(safe.width/960f,safe.height/720f);
+            dutyStyle??=new GUIStyle(GUI.skin.label) {
+                font=DodgeApp.CreateUiFont(18),alignment=TextAnchor.MiddleCenter,
+                padding=new RectOffset(0,0,0,0),richText=false
+            };
+            if(lastDutyLine!=referee.VenueLine || lastSpeaker!=referee.VenueSpeaker)
+            {
+                lastDutyLine=referee.VenueLine;lastSpeaker=referee.VenueSpeaker;
+                dutyText.text=lastSpeaker+"  ·  "+lastDutyLine;
+            }
+            bool warning=referee.Phase==DodgeRefereePhase.Warning;
+            dutyStyle.fontSize=Mathf.Max(11,Mathf.RoundToInt(17f*unit));
+            float width=Mathf.Min(safe.width-16*unit,dutyStyle.CalcSize(dutyText).x+34*unit);
+            var box=new Rect(safe.center.x-width*.5f,Screen.height-safe.yMin-114f*unit,width,31f*unit);
+            var old=GUI.color;
+            GUI.color=new Color(.075f,.13f,.15f,.9f);
+            GUI.DrawTexture(box,Texture2D.whiteTexture);
+            var accent=warning?new Color(1f,.74f,.27f):new Color(.56f,.83f,.75f);
+            GUI.color=accent;
+            GUI.DrawTexture(new Rect(box.x,box.y,3*unit,box.height),Texture2D.whiteTexture);
+            GUI.color=Color.white;GUI.Label(box,dutyText,dutyStyle);
+            if(referee.TryDutyDirection(matchCamera,out var dir))
+            {
+                // Two strokes make a chevron independent of font coverage and audio settings.
+                Vector2 axis=dir.normalized,center=new Vector2(safe.center.x,Screen.height-safe.center.y);
+                float ray=Mathf.Min((safe.width*.5f-30f*unit)/Mathf.Max(.001f,Mathf.Abs(axis.x)),
+                    (safe.height*.5f-46f*unit)/Mathf.Max(.001f,Mathf.Abs(axis.y)));
+                var tip=center+axis*ray;float angle=Mathf.Atan2(axis.y,axis.x)*Mathf.Rad2Deg;
+                var matrix=GUI.matrix;GUI.color=accent;
+                for(int side=-1;side<=1;side+=2)
+                {
+                    GUIUtility.RotateAroundPivot(angle+side*31f,tip);
+                    GUI.DrawTexture(new Rect(tip.x-18f*unit,tip.y-2f*unit,19f*unit,4f*unit),Texture2D.whiteTexture);
+                    GUI.matrix=matrix;
+                }
+            }
+            GUI.color=old;
         }
 
         void DrawVenueCue(DodgeVenueDirector venue)

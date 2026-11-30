@@ -15,6 +15,8 @@ namespace SuperDodgeball
         readonly int[] struck=new int[Lanes.Length];
         readonly GameObject[] sets=new GameObject[4];
         readonly List<Renderer> campus=new();
+        readonly List<GameObject> endStations=new();
+        DodgeCrowd audience;
         readonly List<Mesh> meshes=new();
         Material ink;
         DodgeApp app;
@@ -33,9 +35,12 @@ namespace SuperDodgeball
         internal void Initialize(DodgeApp owner)
         {
             app=owner;
+            audience=FindFirstObjectByType<DodgeCrowd>();
+            foreach(Transform child in app.Stadium.transform)
+                if(child.name.StartsWith("End line equipment "))endStations.Add(child.gameObject);
             ink=new Material(Resources.Load<Shader>("Court/Neighbourhood"));
             foreach(var r in app.Stadium.GetComponentsInChildren<MeshRenderer>(true))
-                if(r.name=="Painted maple surface" || r.name.EndsWith("end wall standards") || r.name.EndsWith("athletics banner") ||
+                if(r.name=="Painted maple surface" || r.name.EndsWith("athletics banner") ||
                    r.name=="Banner hanging rail" || r.name=="Supporters pennants and barrier fastenings")campus.Add(r);
         }
 
@@ -69,7 +74,11 @@ namespace SuperDodgeball
                 if(sets[(int)venue])sets[(int)venue].SetActive(false);
                 venue=wanted;epoch=app.Room.round;RollerHits=0;lastSignal=-1;lastAge=-1000;
                 System.Array.Clear(struck,0,struck.Length);
-                foreach(var r in campus)r.enabled=venue==DodgeVenue.Gym;
+                bool university=venue==DodgeVenue.Gym;
+                foreach(var station in endStations)station.SetActive(university);
+                foreach(var r in campus)r.enabled=university;
+                app.Stadium.SetVenuePaint(venue);
+                if(audience)audience.SetAudienceVenue(venue);
                 if(venue!=DodgeVenue.Gym)
                 {
                     if(!sets[(int)venue])BuildVenue();
@@ -94,6 +103,7 @@ namespace SuperDodgeball
 
         void WarehouseEvent(float now,bool live)
         {
+            DrawCrane(now);
             if(now>=-Warning && now<Release(Lanes.Length-1)+Travel)
                 Cue=now<0?"落料预警 · 离开箭头车道":"零件过道 · 横移避让";
             for(int i=0;i<Lanes.Length;i++)

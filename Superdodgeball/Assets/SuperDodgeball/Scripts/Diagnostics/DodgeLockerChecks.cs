@@ -17,8 +17,11 @@ namespace SuperDodgeball.Editor
             var driver=App.Controllers[0];
             var mat=DodgeGame.Instance.ballMaterial;
             Clean();App.Referee.ResetRound();RefPhase(DodgeRefereePhase.Slacking);
-            var shelves=FindObjectsByType<DodgeRestTarget>(FindObjectsSortMode.None).Where(t=>t.Item!=DodgeItem.None).ToArray();
-            Check(shelves.Length==4,"Two purchasable drugs per team");
+            var counters=FindObjectsByType<DodgeLockerShop>(FindObjectsInactive.Include,FindObjectsSortMode.None);
+            Check(counters.Length==2 && Vector3.Distance(DodgeLockerShop.CounterSpot(0),DodgeLockerShop.CounterSpot(1))>10f,
+                "Each changing room has its own equipment counter");
+            Check(DodgeApp.ShopPrice(DodgeWeapon.Standard,DodgeItem.ThunderPill)==2 &&
+                DodgeApp.ShopPrice(DodgeWeapon.Standard,DodgeItem.SprintShot)==2,"Both consumable drugs cost two coins");
             Check(!App.Shop(A,DodgeWeapon.Standard,DodgeItem.ThunderPill),"Medicine cannot be bought during play");
             A.Kit.Grant(DodgeItem.ThunderPill);
             App.PlaceActor(0,new Vector3(0,.05f,-4),0);App.PlaceActor(1,new Vector3(6,.05f,6),180);

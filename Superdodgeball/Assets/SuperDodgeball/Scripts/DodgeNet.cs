@@ -11,8 +11,8 @@ namespace SuperDodgeball
     [DefaultExecutionOrder(-250)]
     public sealed class DodgeNet : MonoBehaviour
     {
-        const int Protocol = 20261207;
-        enum Packet : byte { Hello = 1, Lobby, Snapshot, Input, Ready, Ping, Reject, Hit }
+        const int Protocol = 20261209;
+        enum Packet : byte { Hello = 1, Lobby, Snapshot, Input, Ready, Ping, Reject, Hit, ShopOrder, ShopReceipt }
         [Serializable] sealed class LobbyPacket
         {
             public DodgeRoom room;
@@ -186,6 +186,20 @@ namespace SuperDodgeball
                         bool ready = r.ReadBoolean();
                         if (App.Page == DodgePage.Lobby) { App.Room.seats[peer.Slot].ready = ready; BroadcastLobby(); }
                     }
+                    else if(type==Packet.ShopOrder)
+                    {
+                        int round=r.ReadInt32(), request=r.ReadInt32();
+                        var weapon=(DodgeWeapon)r.ReadByte();
+                        var item=(DodgeItem)r.ReadByte();
+                        bool sell=r.ReadBoolean();
+                        if(request<=peer.LastShopRequest)return;
+                        peer.LastShopRequest=request;
+                        var actor=App.Actors[peer.Slot];
+                        string message="请在本队装备部柜台前交易";
+                        bool ok=round==App.Room.round && App.Drafting && DodgeLockerShop.InReach(actor,App.Room.seats[peer.Slot].team) &&
+                            App.Trade(actor,weapon,item,sell,out message);
+                        peer.Send(Make(Packet.ShopReceipt,w=>{w.Write(round);w.Write(request);w.Write(ok);w.Write(message);}));
+                    }
                     else if (type == Packet.Input)
                     {
                         int round = r.ReadInt32(); var input = ReadInput(r);
@@ -206,6 +220,7 @@ namespace SuperDodgeball
                         App.ReceiveRoom(lobby.room, lobby.page, lobby.slot, lobby.left, lobby.countdown);
                     }
                     else if (type == Packet.Snapshot) ReadSnapshot(r);
+                    else if(type==Packet.ShopReceipt)DodgeLockerShop.Receive(r.ReadInt32(),r.ReadInt32(),r.ReadBoolean(),r.ReadString());
                     else if (type == Packet.Hit) App.PresentHit(r.ReadInt32(), r.ReadByte(), r.ReadByte());
                     else if (type != Packet.Ping) throw new InvalidDataException("Unexpected server packet");
                 }
@@ -225,6 +240,11 @@ namespace SuperDodgeball
         public void SetReady(bool ready)
         {
             if (IsClient && server != null) server.Send(Make(Packet.Ready, w => w.Write(ready)));
+        }
+        internal void SendShopOrder(int round,int request,DodgeWeapon weapon,DodgeItem item,bool sell)
+        {
+            if(IsClient && server!=null)
+                server.Send(Make(Packet.ShopOrder,w=>{w.Write(round);w.Write(request);w.Write((byte)weapon);w.Write((byte)item);w.Write(sell);}));
         }
         internal void SendHit(int source, int target)
         {
@@ -312,7 +332,7 @@ namespace SuperDodgeball
                 foreach (var ball in activeBalls)
                 {
                     if (ball.NetworkId == 0) ball.NetworkId = ++nextId;
-                    w.Write(ball.NetworkId); w.Write(ball.IsEgg); w.Write((byte)ball.Weapon); w.Write((sbyte)App.SeatOf(ball.owner));
+                    w.Write(ball.NetworkId); w.Write(ball.IsEgg); w.Write((byte)ball.Weapon); w.Write((sbyte)App.SeatOf(ball.owner)); w.Write(ball.VisualFlags);
                     WriteVector(w, ball.transform.position); WriteRotation(w, ball.transform.rotation); WriteVector(w, ball.velocity);
                 }
                 var activeDrops = new List<DodgeAirdrop>(DodgeAirdrop.Active);
@@ -360,7 +380,7 @@ namespace SuperDodgeball
             seen.Clear(); int count = r.ReadUInt16(); if (count > 256) throw new InvalidDataException("Too many balls");
             for (int i = 0; i < count; i++)
             {
-                int id = r.ReadInt32(); bool egg = r.ReadBoolean(); var weapon = (DodgeWeapon)r.ReadByte(); int owner = r.ReadSByte();
+                int id = r.ReadInt32(); bool egg = r.ReadBoolean(); var weapon = (DodgeWeapon)r.ReadByte(); int owner = r.ReadSByte(); byte flags=r.ReadByte();
                 Vector3 position = ReadVector(r); Quaternion rotation = ReadRotation(r); Vector3 velocity = ReadVector(r);
                 if (!balls.TryGetValue(id, out var view) || !view)
                 {
@@ -368,6 +388,7 @@ namespace SuperDodgeball
                     var ball = egg ? DodgeBall.SpawnEgg(position, velocity, null) : DodgeBall.Spawn(position, velocity, actor, false, Game.ballMaterial, weapon);
                     ball.Replica = true; view = ball.gameObject.AddComponent<DodgeNetView>(); balls[id] = view;
                 }
+                view.GetComponent<DodgeBall>().ApplyBallLook(flags);
                 view.Target(position, rotation); seen.Add(id);
             }
             Prune(balls);

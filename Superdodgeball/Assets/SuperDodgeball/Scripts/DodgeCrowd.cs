@@ -49,9 +49,13 @@ namespace SuperDodgeball
         void FixedUpdate()
         {
             bool running=game && game.RoundStarted && DodgeGame.SimulationActive && DodgeGame.MatchActive && !game.RoundOver;
-            foreach(var spectator in spectators)spectator.Step(Time.fixedDeltaTime,running);
+            foreach(var spectator in spectators)if(spectator.isActiveAndEnabled)spectator.Step(Time.fixedDeltaTime,running);
         }
-        public void InitializeSignage(DodgeClubhouse club)=>DodgeBleachers.Labels(this,club);
+        public void InitializeSignage(DodgeClubhouse club)
+        {
+            DodgeBleachers.Labels(this,club);
+            SetAudienceVenue(requestedAudience);
+        }
         public void WritePose(System.IO.BinaryWriter w)
         {
             w.Write((byte)SpectatorCount);
@@ -135,6 +139,8 @@ namespace SuperDodgeball
                 var spectator=seats[i].body.parent.GetComponent<DodgeSpectator>();
                 spectator.Initialize(this,i,seats[i],spectatorMaterial);spectators.Add(spectator);
             }
+            crewReady=true;
+            SetAudienceVenue(requestedAudience);
         }
 
         void OnEnable() => ApplyTints();
@@ -194,21 +200,29 @@ namespace SuperDodgeball
                         : roll < .57f ? DodgeCrowdThrow.Peel : roll < .72f ? DodgeCrowdThrow.Coaching : DodgeCrowdThrow.Gag;
                     int gifts = 0;
                     foreach (var drop in DodgeAirdrop.Active) if (drop.FromCrowd && drop.Kind!=DodgeGiftKind.Ammo && drop.Kind!=DodgeGiftKind.Zeus) gifts++;
-                    if (gifts >= 2) item = DodgeCrowdThrow.RottenEgg;
-                    ScheduleThrow(target, item);
+                    if (currentDeck != null)
+                    {
+                        if (gifts < 2)
+                        {
+                            item = roll < .38f ? DodgeCrowdThrow.Coaching : DodgeCrowdThrow.Gag;
+                            ScheduleThrow(target, item);
+                        }
+                    }
+                    else ScheduleThrow(target, gifts >= 2 ? DodgeCrowdThrow.RottenEgg : item);
                 }
                 nextThrow = clock + UnityEngine.Random.Range(3.8f, 5.5f);
             }
             for (int i = 0; i < SpectatorCount; i++)
             {
                 var s = seats[i];
-                if(spectators[i].Reacting)continue;
-                float cheer = Mathf.Sin(clock * 3f + s.phase);
-                s.body.localRotation=Quaternion.Euler(0,0,cheer*2f);
-                float angle = -15f + Mathf.Sin(clock * 2.8f + s.phase) * 23f;
+                if(!spectators[i].isActiveAndEnabled || spectators[i].Reacting)continue;
+                bool working = currentDeck != null;
+                float cheer = Mathf.Sin(clock * (working ? .72f : 3f) + s.phase);
+                s.body.localRotation=Quaternion.Euler(0,0,cheer*(working ? .85f : 2f));
+                float angle = working ? 142f + cheer * 4f : -15f + Mathf.Sin(clock * 2.8f + s.phase) * 23f;
                 if (i == throwingSeat && (Pending || clock < followUntil))
-                    angle = Pending ? Mathf.Lerp(-20f, -135f, Mathf.Clamp01(1f - (releaseAt - clock) / 0.9f))
-                        : Mathf.Lerp(65f, -15f, 1f - (followUntil - clock) / 0.45f);
+                    angle = Pending ? Mathf.Lerp(working ? 142f : -20f, working ? 215f : -135f, Mathf.Clamp01(1f - (releaseAt - clock) / 0.9f))
+                        : Mathf.Lerp(65f, working ? 142f : -15f, 1f - (followUntil - clock) / 0.45f);
                 s.arm.localRotation = Quaternion.Euler(angle, 0f, -25f);
             }
             if (Pending && ring) ring.widthMultiplier = 0.065f + Mathf.Sin(clock * 15f) * 0.018f;
@@ -240,23 +254,26 @@ namespace SuperDodgeball
         {
             if (!game) game = DodgeGame.Instance;
             if (Pending || !target || !game || (!game.crowdEnabled && item!=DodgeCrowdThrow.Ammo && item!=DodgeCrowdThrow.Zeus) || !game.RoundStarted || !DodgeGame.SimulationActive || game.RoundOver || SpectatorCount == 0) return false;
-            throwingSeat = seat >= 0 ? Mathf.Clamp(seat, 0, SpectatorCount - 1) : UnityEngine.Random.Range(0, SpectatorCount);
-            if(spectators.Count>throwingSeat && spectators[throwingSeat].Reacting)return false;
-            victim=target;kind=item;
-            if(item!=DodgeCrowdThrow.Ammo && item!=DodgeCrowdThrow.Zeus){lastVictim=target;lastTargeted[target]=clock;}
-            selectedItem=GiftKind==DodgeGiftKind.Item?DodgeFanGifts.Gags[UnityEngine.Random.Range(0,DodgeFanGifts.Gags.Length)]:DodgeItem.None;
-            selectedSkill=GiftKind==DodgeGiftKind.Skill?(DodgeSkill)UnityEngine.Random.Range(0,DodgePartyKit.SkillNames.Length):default;
-            LockedTargetPoint = item == DodgeCrowdThrow.RottenEgg ? target.transform.position + Vector3.up * 1.35f
+            if(currentDeck != null && (item == DodgeCrowdThrow.RottenEgg || item == DodgeCrowdThrow.Peel))return false;
+            Vector3 landing = item == DodgeCrowdThrow.RottenEgg ? target.transform.position + Vector3.up * 1.35f
                 : new Vector3(UnityEngine.Random.Range(-6f, 6f), 0.82f, UnityEngine.Random.Range(-5f, 7f));
             if(item==DodgeCrowdThrow.Ammo)
             {
                 int slot=DodgeApp.Instance.SeatOf(target);
                 float side=DodgeApp.Instance.Room.seats[slot].team==0?-1:1;
                 float x=target.transform.position.x;
-                LockedTargetPoint=new Vector3(Mathf.Clamp(x+(x>0?-2.6f:2.6f),-6,6),.82f,side*Mathf.Clamp(Mathf.Abs(target.transform.position.z),3.8f,DodgeCourt.PlayDepth-2));
+                landing=new Vector3(Mathf.Clamp(x+(x>0?-2.6f:2.6f),-6,6),.82f,side*Mathf.Clamp(Mathf.Abs(target.transform.position.z),3.8f,DodgeCourt.PlayDepth-2));
             }
             else if(item==DodgeCrowdThrow.Zeus)
-                LockedTargetPoint=new Vector3(UnityEngine.Random.Range(-2.1f,2.1f),.82f,(game.RoundNumber%2==0?-1:1)*1.25f);
+                landing=new Vector3(UnityEngine.Random.Range(-2.1f,2.1f),.82f,(game.RoundNumber%2==0?-1:1)*1.25f);
+            int sender = currentDeck != null ? IndustrialThrower(seat, landing.z) :
+                seat >= 0 ? Mathf.Clamp(seat, 0, SpectatorCount-1) : UnityEngine.Random.Range(0,SpectatorCount);
+            if(sender < 0 || (spectators.Count > sender && spectators[sender].Reacting))return false;
+            throwingSeat=sender; victim=target; kind=item; LockedTargetPoint=landing;
+            if(item!=DodgeCrowdThrow.Ammo && item!=DodgeCrowdThrow.Zeus){lastVictim=target;lastTargeted[target]=clock;}
+            var gifts=requestedAudience == DodgeVenue.Warehouse ? DispatchItems : requestedAudience == DodgeVenue.Flume ? TestArticles : DodgeFanGifts.Gags;
+            selectedItem=GiftKind==DodgeGiftKind.Item?gifts[UnityEngine.Random.Range(0,gifts.Length)]:DodgeItem.None;
+            selectedSkill=GiftKind==DodgeGiftKind.Skill?(DodgeSkill)UnityEngine.Random.Range(0,DodgePartyKit.SkillNames.Length):default;
             Pending = true; releaseAt = clock + 0.9f;
             Color color=WarningColour;
             prop=MakeHandProp();
@@ -312,7 +329,7 @@ namespace SuperDodgeball
             nextThrow = clock + UnityEngine.Random.Range(3.8f, 5.5f);
         }
 
-        void OnDestroy(){if(spectatorMaterial)Destroy(spectatorMaterial);foreach(var material in supporterMaterials.Values)Destroy(material);}
+        void OnDestroy(){ClearCrewAssets();if(spectatorMaterial)Destroy(spectatorMaterial);foreach(var material in supporterMaterials.Values)Destroy(material);}
         public void ResetCrowd()
         {
             SpectatorHits=0;foreach(var spectator in spectators)spectator.ResetPose(true);

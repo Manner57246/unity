@@ -181,7 +181,12 @@ namespace SuperDodgeball
             DisplayStatus=counting?"准备开球":app.Page==DodgePage.Staging?"全员进入球场后开始":app.Page==DodgePage.Playing?(app.TimeLeft>app.Room.duration-.8f?"GO!":"比赛进行中"):app.Page==DodgePage.Results?app.WinnerText:"等待入场";
             foreach(var display in displays)
             {
-                var venueName=app.Room.leg>0?DodgeVenueDirector.Title(app.CurrentVenue):"SUPER DODGEBALL";
+                var venueName=app.Room.leg<=0?"SUPER DODGEBALL":app.CurrentVenue switch
+                {
+                    DodgeVenue.Warehouse=>"一号车间　·　物料调度",
+                    DodgeVenue.Flume=>"导流槽　·　试验演示",
+                    _=>DodgeVenueDirector.Title(app.CurrentVenue)
+                };
                 if(display.brand.text!=venueName)display.brand.text=venueName;
                 display.scoreGroup.SetActive(!counting);display.countdown.gameObject.SetActive(counting);
                 display.clock.gameObject.SetActive(!counting);

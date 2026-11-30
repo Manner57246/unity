@@ -96,18 +96,7 @@ namespace SuperDodgeball
                     for(int k=0;k<3;k++)m.Box(Ocher,new(0,-1f+k*3.28f,-.68f),new(9.22f,.22f,.85f));
                     m.Pop();
                 }
-                m.Box(Ocher,new(0,13.1f,-1.3f),new(40,.44f,.75f));
-                m.Box(Ocher,new(0,14.43f,-1.3f),new(40,.21f,.52f));
-                for(int n=0;n<16;n++)
-                    m.Stick(Ocher,new(-20+n*2.5f,n%2==0?13.26f:14.33f,-1.5f),new(-17.5f+n*2.5f,n%2==0?14.33f:13.26f,-1.5f),.18f);
-                m.Box(Steel,new(0,13.48f,-1.3f),new(40,.15f,.88f));
-                m.Push(new(end*8.7f,12.9f,-1.47f));
-                m.Box(Shadow,Vector3.zero,new(2.1f,.60f,.95f));
-                for(int k=-1;k<=1;k+=2)m.Stick(Steel,new(k*.45f,-.2f,0),new(k*.37f,-2.24f,0),.055f);
-                m.Box(Safety,new(0,-2.45f,0),new(1.15f,.42f,.58f));
-                m.Stick(Shadow,new(0,-2.66f,0),new(-.27f,-3.18f,0),.14f);
-                m.Stick(Shadow,new(-.27f,-3.18f,0),new(-.54f,-2.97f,0),.14f);
-                m.Pop();m.Pop();
+                m.Pop();
             }
             for(int side=-1;side<=1;side+=2)
                 foreach(float z in new float[]{-12,-8,-4,4,8,12})
@@ -162,6 +151,7 @@ namespace SuperDodgeball
                 tracks[i].localPosition=Vector3.forward*Lanes[i];
                 tracks[i].localRotation=Quaternion.Euler(0,Direction(i)==1?0:180,0);tracks[i].gameObject.SetActive(false);
             }
+            BuildDispatchHall(m,root);
         }
 
         static void FanBlades(CourtSketchMesh m)
@@ -177,6 +167,7 @@ namespace SuperDodgeball
         }
         void BuildFlume(CourtSketchMesh m,Transform root)
         {
+            BuildTestArticle(m,root);
             int f=0;
             for(int end=-1;end<=1;end+=2)
             {
@@ -259,6 +250,7 @@ namespace SuperDodgeball
         void DrawJets(float now,bool pre,bool wind)
         {
             float strength=wind?Mathf.SmoothStep(0,1,now/.55f)*(1-Mathf.SmoothStep(0,1,(now-5.4f)/1.85f)):0;
+            DrawNozzle(now,pre,strength);
             // Integrate the fan only while the simulated clock advances, including in LAN play.
             float dt=Mathf.Clamp(now-lastAge,0,.1f);
             for(int i=0;i<rotors.Length;i++)rotors[i].Rotate(0,0,(12+strength*230)*dt);
@@ -283,6 +275,7 @@ namespace SuperDodgeball
                 vapourCount--;
                 if(wind)
                 {
+                    EmitDeflectedVapour(now,strength);
                     foreach(var actor in app.Actors)
                     {
                         if(!actor.isActiveAndEnabled)continue;

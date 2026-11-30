@@ -6,7 +6,7 @@ namespace SuperDodgeball
     // A shared mesh for each prop keeps a whole volley or supply shelf inexpensive.
     internal static partial class DodgeWeaponArt
     {
-        internal enum Prop { Cannon, Bat, Launcher, Rocket, Timer, Vest, Coil, Cradle, Flash, Pill, BittenPill, Injector, MintHead, PeachHead, Mitt, Shoe, Thunderbolt, Thundercloud, Laurel, Toga, Soap, FoamAmmo, Cherries, AirHorn, Peel, BubbleTea, SpringShoes, TrainingDummy }
+        internal enum Prop { Cannon, Bat, Launcher, Rocket, Timer, Vest, Coil, Cradle, Flash, Pill, BittenPill, Injector, MintHead, PeachHead, Mitt, Shoe, Thunderbolt, Thundercloud, Laurel, Toga, Soap, FoamAmmo, Cherries, AirHorn, Peel, BubbleTea, SpringShoes, TrainingDummy, CloudSample }
         const int Ink=0x293a43, Blue=0x396c79, Sea=0x70aca5, Ivory=0xffe5af,
             Gold=0xefae49, Red=0xd84e43, Rose=0xf27863, Metal=0x92aab0, Brown=0x92603c;
         static readonly Dictionary<Prop,Mesh> meshes=new();
@@ -21,6 +21,7 @@ namespace SuperDodgeball
                 {
                     case Prop.Thunderbolt: Thunderbolt(m);break;
                     case Prop.Thundercloud: Thundercloud(m);break;
+                    case Prop.CloudSample: CloudSample(m);break;
                     case Prop.Laurel: Laurel(m);break;
                     case Prop.Toga: Toga(m);break;
                     case Prop.Cannon: Cannon(m);break;

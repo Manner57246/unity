@@ -19,7 +19,7 @@ namespace SuperDodgeball
         Vector3 firstGuardPosition;
         bool zeusTossed, sawZeusGift, sawZeusHover, sawZeusImpact, sawZeusShock;
         int checkedLeg, lastResult, previousTactics, previousSkills;
-        bool refereePrepared,spectatorSeen;
+        bool refereePrepared,spectatorSeen,seriesShopOrderSent;
         bool partyItemSent,partyUsed,partyItemSeen,partyDecoySeen,partyBombSeen,partyBlastSeen,partyUpgradeSeen;
         string folder,role;int step,foulAttempts;float began,playingAt,nextFire,phaseAt,nextState,nextItemUse;bool done,departed,stagingSeen,countdownSeen,eggSent,soapSent,eggSeen,soapSeen,outfitSeen,diveSent,diveSeen,resultsSeen,refWarningSeen,refWatchingSeen,refFoulSeen,guardsSeen,releaseSeen;
         public void Initialize(string value,string[] args)
@@ -88,8 +88,15 @@ namespace SuperDodgeball
                 if(seriesCheck && role!="host" && App.Room.leg==3 && actor.Kit.Item==DodgeItem.None)
                 {
                     var wanted=role=="client1"?DodgeItem.ThunderPill:DodgeItem.SprintShot;
-                    var shelf=FindObjectsByType<DodgeRestTarget>(FindObjectsSortMode.None).First(t=>t.Team==team && t.Item==wanted);
-                    return AimAtSign(actor,shelf.transform.position);
+                    Vector3 counter=DodgeLockerShop.CounterSpot(team);
+                    if(Vector3.ProjectOnPlane(counter-actor.transform.position,Vector3.up).magnitude>.65f)
+                        return Toward(counter);
+                    if(!seriesShopOrderSent && DodgeLockerShop.InReach(actor,team))
+                    {
+                        App.Net.SendShopOrder(App.Room.round,1,DodgeWeapon.Standard,wanted,false);
+                        seriesShopOrderSent=true;
+                    }
+                    return default;
                 }
                 if(Mathf.Abs(actor.transform.position.z)>13f && Mathf.Abs(actor.transform.position.x)>.5f)
                     return Toward(new Vector3(0,.05f,actor.transform.position.z));
@@ -232,7 +239,8 @@ namespace SuperDodgeball
                     Check(spectatorSeen,"Remote player hits a spectator with a real owned ball and activates host physics");
                     Check(App.Stadium && stadiumCounts.Count==3 && App.Stadium.ScoresMatch,"Host stadium screens show 3-2-1 and authoritative scores");
                     Check(partyDecoySeen && partyBombSeen && partyBlastSeen,"Remote F deploys a decoy and remote fire throws a timed bomb with authoritative detonation");
-                    Check(App.Actors[1].Kit.Skills!=0 && App.Actors[2].Kit.Skills!=0,"Remote players purchase real rest-room upgrades");
+                    Check(App.Room.seats[1].tactics!=0 && App.Room.seats[2].tactics!=0,"Both remote players receive their team choice from the locker-room board");
+                    Check(App.Actors[1].Kit.Has(DodgeSkill.QuickPitch),"The first client collects Quick Pitch from the spectator skill gift");
                     Check(App.Controllers[1].ShotsFired>0 && App.Controllers[2].ShotsFired>0,"Both remote players throw owned balls after the court countdown");
                     Check(diveSeen,"Authoritative simulation retains the airborne dive");
                     Check(App.TeamScore(0)+App.TeamScore(1)>0,"Team collisions generate shared scores");
@@ -366,7 +374,7 @@ namespace SuperDodgeball
                 }
                 if(lastResult==3)
                 {
-                    Check(sawPaidPill && sawPaidShot,"Both clients purchased their selected locker items with a voucher");
+                    Check(sawPaidPill && sawPaidShot,"Both clients spend team funds on the medicines selected at their own counters");
                     Check(sawBulk && sawSprint,"The host and clients observe both remotely activated consumable buffs");
                 }
                 Check(checkedLeg==lastResult,"Played to the end of round "+lastResult);

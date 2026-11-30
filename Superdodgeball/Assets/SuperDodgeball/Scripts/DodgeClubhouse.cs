@@ -195,7 +195,7 @@ namespace SuperDodgeball
                 for(int i=0;i<3;i++)
                 {
                     draftNames[team,i].text=own?DodgeTactics.Names[seat.offer[i]]:"战术牌";
-                    rarityLabels[team,i].text=own?DodgeTactics.Rarity[seat.offer[i]]:"";
+                    rarityLabels[team,i].text=own?DodgeTactics.GradeNames[(int)DodgeTactics.Grades[seat.offer[i]]]:"";
                     rarityLabels[team,i].color=own?DodgeTactics.Ink[seat.offer[i]]:draftInk;
                     draftDetails[team,i].text=own?DodgeTactics.Details[seat.offer[i]]:"对方球队";
                     for(int k=0;k<DodgeTactics.Names.Length;k++)
@@ -225,12 +225,13 @@ namespace SuperDodgeball
         void Update()
         {
             if(!app || !app.Initialized)return;
+            AnimateDraftFoil();
             if(DodgeApp.BypassForChecks){OriginalBarriers(true);if(lobby)lobby.SetActive(false);if(rooms)rooms.SetActive(false);return;}
             if(app.Page==DodgePage.Lobby)
             {
                 targets[DodgeLobbyAction.Duration].Label.text="时长  "+Mathf.RoundToInt(app.Room.duration/60f)+" 分钟";
                 targets[DodgeLobbyAction.Difficulty].Label.text="人机  "+new[]{"轻松","标准","热闹"}[app.Room.difficulty];
-                targets[DodgeLobbyAction.Crowd].Label.text="观众干扰  "+(app.Room.crowd?"开启":"关闭");
+                targets[DodgeLobbyAction.Crowd].Label.text="随机投送  "+(app.Room.crowd?"开启":"关闭");
                 targets[DodgeLobbyAction.Venue].Label.text="地图  "+DodgeVenueDirector.Title(app.Room.venue);
                 targets[DodgeLobbyAction.Drops].Label.text="雷云补给  "+(app.Room.drops?"开启":"关闭");
                 boardStatus.text=(app.Online?"房主地址 "+app.Net.LocalAddress+" : "+app.Net.Port:"自己的大厅 · 可以先和人机玩")+"\n"+

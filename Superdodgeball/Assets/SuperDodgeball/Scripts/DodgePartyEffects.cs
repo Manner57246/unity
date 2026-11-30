@@ -102,7 +102,10 @@ namespace SuperDodgeball
                 Vector3 p=hit.ClosestPoint(origin);
                 if(Vector3.Distance(p,origin)>range || Vector3.Dot((p-origin).normalized,direction)<.1f || !LineClear(origin,p))continue;
                 seen.Add(box.actor);
-                if(Strike(source,box.actor,p,direction*(weapon==DodgeWeapon.Bat?7:4)+Vector3.up*2,weapon==DodgeWeapon.Bat?5:0))
+                bool practiceHit=weapon==DodgeWeapon.Bat && DodgeApp.Instance.CanBatLessonOpponent(source,box.actor);
+                Vector3 impulse=direction*(weapon==DodgeWeapon.Bat?7:4)+Vector3.up*2;
+                float launch=weapon==DodgeWeapon.Bat?5:0;
+                if(practiceHit?box.actor.ReceiveHit(p,true,impulse,launch):Strike(source,box.actor,p,impulse,launch))
                 {if(weapon==DodgeWeapon.Hammer)box.actor.Kit.Flatten();DodgeGame.Instance.EmitFoam(p,direction,12,1.2f);}
             }
             foreach(var e in effects.Values)

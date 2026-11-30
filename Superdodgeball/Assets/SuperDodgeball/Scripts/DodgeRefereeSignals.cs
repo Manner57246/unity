@@ -30,7 +30,7 @@ namespace SuperDodgeball
             direction = Vector2.zero;
             beat = CurrentCough(out age);
             int slot = app.LocalSlot;
-            if (beat == 0 || age > .64f || !app.MatchRunning || !app.ShowReticle ||
+            if (IndustrialDuty || beat == 0 || age > .64f || !app.MatchRunning || !app.ShowReticle ||
                 !camera || !head || slot < 0 || slot >= app.Actors.Length) return false;
             var player = app.Actors[slot];
             if (!player || player.IsStunned || IsRestricted(slot) ||
@@ -84,7 +84,7 @@ namespace SuperDodgeball
         {
             if(!match)
             {
-                coughSource.Stop();whistleSource.Stop();audioPaused=false;return;
+                coughSource.Stop();whistleSource.Stop();audioPaused=false;spokenLine=null;return;
             }
             bool pause=!app.SimulationRunning;
             if(audioPaused!=pause)
@@ -94,7 +94,8 @@ namespace SuperDodgeball
                 audioPaused=pause;
             }
             if(pause)return;
-            if(Phase==DodgeRefereePhase.Warning)
+            if(IndustrialDuty)SpeakOnRadio();
+            else if(Phase==DodgeRefereePhase.Warning)
             {
                 int beat=CurrentCough(out _);
                 if(beat>coughBeat && warningCough)
@@ -119,7 +120,7 @@ namespace SuperDodgeball
             float jump=call?Mathf.SmoothStep(0,1,(age-.075f)/.18f)*(1-Mathf.SmoothStep(0,1,(age-.67f)/.31f)):0;
             float crouch=call?Mathf.Max(0,1-Mathf.Abs(age-.07f)/.07f):0;
             float tremble=jump*Mathf.Sin(age*103);
-            float cough=match && Phase==DodgeRefereePhase.Warning?Mathf.Max(0,Mathf.Cos((WarningSeconds-Remaining)*11.8f))*(1-fold):0;
+            float cough=match && !IndustrialDuty && Phase==DodgeRefereePhase.Warning?Mathf.Max(0,Mathf.Cos((WarningSeconds-Remaining)*11.8f))*(1-fold):0;
             official.localPosition=seated+new Vector3(tremble*.068f,1.48f*jump-.15f*crouch-.07f*cough,0);
             official.localScale=1.36f*new Vector3(1+.10f*crouch,1-.16f*crouch+.07f*jump,1+.06f*crouch);
             official.localRotation*=Quaternion.Euler(5*cough,0,tremble*6f);

@@ -6,6 +6,43 @@ namespace SuperDodgeball
     {
         readonly GameObject[,,] tacticSketches=new GameObject[2,3,DodgeTactics.Names.Length];
 
+        readonly Transform[,,] foilGlints = new Transform[2,3,DodgeTactics.Names.Length];
+        static readonly int[] foilColors = { 0x64785e, 0x347b9c, 0x87519d, 0xb77723 };
+
+        static void Diamond(CourtSketchMesh mesh,int color,float x,float y,float w,float h,float z)
+        {
+            mesh.Face(color,new Vector3(x-w,y,z),new Vector3(x,y+h,z),
+                new Vector3(x+w,y,z),new Vector3(x,y-h,z));
+        }
+
+        static void DrawGrade(CourtSketchMesh mesh,int grade)
+        {
+            int ink = foilColors[grade];
+            Quad(mesh,ink,0,-.78f,2.83f,.045f,-.076f);
+            for(int j=0;j<=grade;j++)
+                Diamond(mesh,ink,1.30f-j*.16f,.77f,.066f,.094f,-.076f);
+            if(grade>=2) Quad(mesh,ink,0,-.87f,2.56f,.022f,-.076f);
+            if(grade==3)
+                foreach(float side in new[]{-1f,1f})
+                    Quad(mesh,ink,side*1.42f,-.62f,.038f,.36f,-.076f);
+        }
+
+        void AnimateDraftFoil()
+        {
+            if(!app.Drafting)return;
+            var seat=app.Room.seats[app.LocalSlot];
+            if(seat.team<0 || seat.team>1 || seat.offer==null || seat.offer.Length!=3)return;
+            for(int i=0;i<3;i++)
+            {
+                var glint=foilGlints[seat.team,i,seat.offer[i]];
+                if(!glint)continue;
+                float phase=Mathf.Repeat(Time.time*.42f+i*.31f,1f);
+                float sweep=Mathf.Clamp01(phase/.72f);
+                glint.localPosition=new Vector3(Mathf.Lerp(-1.34f,1.34f,sweep),-.78f,-.095f);
+                glint.localScale=Vector3.one*Mathf.Sin(sweep*Mathf.PI);
+            }
+        }
+
         Transform BoardFrame(Transform parent,int team,string label)
         {
             var t=new GameObject(label).transform;t.SetParent(parent,false);
@@ -34,31 +71,9 @@ namespace SuperDodgeball
             Quad(m,Linen,0,3.997f,7.23f,.32f,-.15f);
             for(int i=0;i<2;i++)
                 m.Box(Wood,new Vector3(0,1.31f+i*2.83f,-.077f),new Vector3(11.13f,.095f,.12f));
-            // Individual pigeonholes sit below the board. The player's ball hits the front of its own bay.
-            m.Box(Rail,new Vector3(0,.70f,.048f),new Vector3(10.48f,1.15f,.10f));
-            for(int i=0;i<2;i++)m.Box(Wood,new Vector3(0,.14f+i*1.13f,-.30f),new Vector3(10.65f,.10f,.82f));
-            const int bays=10;
-            const float bayWidth=10.5f/bays;
-            for(int i=0;i<=bays;i++)
-                m.Box(DeepWood,new Vector3((i-bays*.5f)*bayWidth,.70f,-.30f),new Vector3(.08f,1.13f,.79f));
-            roomMeshes.Add(m.BakeSurfaces("Oak frame, cork and equipment shelf",frame,RoomFinish));
-            WorldLabel("Locker shop terms",frame,new Vector3(0,1.30f,-.73f),"队伍商店  /  投球购买     ·     地上两把免费   G 拿取   V 丢下",.034f,Color.white);
-            string[] stockNames = {"礼炮","保龄球","球棒","大锤","火箭筒","定时弹","鸭背心","钢卷","大药丸","注射器"};
-            for(int i=0;i<bays;i++)
-            {
-                float x=(i-(bays-1)*.5f)*bayWidth;
-                var weapon=i<8?(DodgeWeapon)(i+1):DodgeWeapon.Standard;
-                var item=i==8?DodgeItem.ThunderPill:DodgeItem.SprintShot;
-                var obj=i<8?DodgePartyEffects.WorldWeapon(frame,weapon):DodgePartyVisuals.Item(frame,item);
-                obj.localPosition=new Vector3(x,.73f,-.35f);
-                obj.localRotation=Quaternion.Euler(0,32, i<8?38:0);
-                obj.localScale*=i<8?.53f:.68f;
-                int price=i<8?DodgeApp.Price(weapon):2;
-                Part("Slot label",frame,new Vector3(x,.30f,-.73f),new Vector3(.98f,.28f,.035f),RoomFinish(Linen));
-                WorldLabel("Stock name",frame,new Vector3(x,.30f,-.76f),stockNames[i]+" "+price,.030f,draftInk);
-                var hit=RestHit(frame,"Shop target "+team+" "+i,new Vector3(x,.70f,-.71f),new Vector3(bayWidth-.07f,1.11f,.16f),team);
-                hit.StockWeapon=weapon; hit.Item=i<8?DodgeItem.None:item;
-            }
+            roomMeshes.Add(m.BakeSurfaces("Oak coaching board",frame,RoomFinish));
+            WorldLabel("Free equipment",frame,new Vector3(0,1.10f,-.17f),"每队两把免费装备  ·  G 拾取    V 放下",.042f,draftInk);
+            BuildLockerShop(roomFrames[team],team);
         }
         static DodgeRestTarget RestHit(Transform parent,string label,Vector3 p,Vector3 size,int team)
         {
@@ -89,16 +104,31 @@ namespace SuperDodgeball
                 var page=ClipPage(wall,team,"Tactic target "+team+" "+i,(i-1)*3.53f,2.61f,3.22f,2.05f,i);
                 page.GetComponent<DodgeRestTarget>().DraftSlot=i;
                 draftNames[team,i]=Text("Tactic name",page,new Vector3(.35f,.47f,-.084f),"",.059f,draftInk);
-                rarityLabels[team,i]=Text("Tactic rarity",page,new Vector3(-1.08f,.20f,-.085f),"",.025f,draftInk);
+                rarityLabels[team,i]=Text("Tactic rarity",page,new Vector3(-1.08f,.20f,-.085f),"",.037f,draftInk);
                 draftDetails[team,i]=Text("Tactic effect",page,new Vector3(0,-.39f,-.084f),"",.046f,draftInk);
                 for(int k=0;k<DodgeTactics.Names.Length;k++)
                 {
                     var art=new CourtSketchMesh();
                     art.Push(new Vector3(-1.08f,.58f,-.09f));
                     DrawPlay(art,(DodgeTactic)k);art.Pop();
+                    int grade=(int)DodgeTactics.Grades[k];
+                    DrawGrade(art,grade);
                     var icon=art.BakeSurfaces("Coach sketch "+DodgeTactics.Names[k],page,RoomFinish);
                     roomMeshes.Add(icon);
-                    var go=page.Find(icon.name).gameObject;tacticSketches[team,i,k]=go;go.SetActive(false);
+                    var go=page.Find(icon.name).gameObject;
+                    if(grade>0)
+                    {
+                        var shine=new CourtSketchMesh();
+                        Diamond(shine,0xffedb5,0,0,.07f,.04f+grade*.025f,0);
+                        if(grade>=2) Diamond(shine,0xffedb5,-.15f,0,.036f,.05f,0);
+                        if(grade==3) Diamond(shine,0xffedb5,.15f,0,.036f,.05f,0);
+                        var mesh=shine.BakeSurfaces("Foil glint",go.transform,RoomFinish);
+                        roomMeshes.Add(mesh);
+                        var glint=go.transform.Find(mesh.name);
+                        glint.localScale=Vector3.zero;
+                        foilGlints[team,i,k]=glint;
+                    }
+                    tacticSketches[team,i,k]=go;go.SetActive(false);
                 }
             }
             var reroll = ClipPage(wall,team,"Refresh cards "+team,4.80f,3.91f,1.05f,.50f,0);
@@ -116,20 +146,16 @@ namespace SuperDodgeball
                 m.Push(new Vector3(x,y,-.012f),Quaternion.Euler(-90,0,0));
                 m.Drum(c,Vector3.zero,new Vector3(radius*2,.018f,radius*2),12);m.Pop();
             }
-            if(tactic==DodgeTactic.BankShot || tactic==DodgeTactic.Skipper)
-            {
-                float s=tactic==DodgeTactic.BankShot?1:-1;
-                Line(-.32f,-.16f*s,-.01f,.20f*s);Line(-.01f,.20f*s,.32f,-.10f*s,red);
-                Line(-.31f,.25f*s,.28f,.25f*s);Dot(.29f,-.09f*s,.059f,red);
-            }
-            else if(tactic==DodgeTactic.DodgeDouble)
-            {Line(-.31f,-.05f,.26f,.19f);Line(-.31f,-.05f,.29f,-.18f,red);Dot(.29f,.20f,.077f,pen);Dot(.31f,-.19f,.077f,red);}
+            if(tactic==DodgeTactic.BigBall)
+            {Dot(0,0,.23f,pen);Dot(-.24f,-.1f,.08f,red);}
+            else if(tactic==DodgeTactic.BounceBall || tactic==DodgeTactic.SpringKnees)
+            {Line(-.32f,.12f,-.05f,-.17f);Line(-.05f,-.17f,.24f,.23f,red);Line(-.31f,-.21f,.29f,-.21f);Dot(.24f,.23f,.07f,red);}
+            else if(tactic==DodgeTactic.FinalBall)
+            {Line(-.33f,-.16f,-.12f,-.16f);Line(-.12f,-.16f,.07f,-.07f);Line(.07f,-.07f,.21f,.13f);Dot(.25f,.18f,.10f,red);}
             else if(tactic==DodgeTactic.SmallTeam)
             {Dot(-.17f,.13f,.14f,pen);Dot(.19f,-.10f,.10f,red);Line(-.06f,.13f,.20f,.03f);Line(.20f,.03f,.15f,.13f);}
-            else if(tactic==DodgeTactic.PocketDecoy)
-            {Dot(0,.18f,.115f,pen);Line(-.22f,-.19f,-.13f,.01f);Line(-.13f,.01f,.13f,.01f);Line(.13f,.01f,.22f,-.19f);Line(-.22f,-.19f,.22f,-.19f,red);}
             else
-            {Line(-.20f,.11f,-.14f,-.19f);Line(-.14f,-.19f,.14f,-.19f);Line(.14f,-.19f,.20f,.11f);Line(-.24f,.11f,.24f,.11f);Line(.07f,.12f,.17f,.33f,red);}
+            {Dot(.15f,.12f,.13f,pen);Line(-.32f,.11f,-.07f,.11f);Line(-.22f,-.04f,.05f,-.04f,red);Line(-.25f,-.18f,.19f,-.18f);}
         }
     }
 }

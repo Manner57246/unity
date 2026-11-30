@@ -56,7 +56,7 @@ namespace SuperDodgeball
         }
         public bool Hit(Vector3 point,Vector3 impulse,DodgeActor source=null)
         {
-            if(!Ready || DodgeGame.IsReplica || !DodgeGame.SimulationActive || !DodgeGame.MatchActive || cooldown>0 || DodgeReferee.Restricted(source))return false;
+            if(!isActiveAndEnabled || !Ready || DodgeGame.IsReplica || !DodgeGame.SimulationActive || !DodgeGame.MatchActive || cooldown>0 || DodgeReferee.Restricted(source))return false;
             if(DodgeApp.Active && DodgeApp.Instance.Page!=DodgePage.Playing)return false;
             crowd.BeforeSpectatorHit(this);Hits++;crowd.RecordSpectatorHit(Index);Remaining=3.7f;cooldown=.65f;recovering=frozen=false;
             Physics.SyncTransforms();

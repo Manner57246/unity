@@ -181,6 +181,7 @@ namespace SuperDodgeball
                 if (motor.isGrounded && !DodgeVenueDirector.InUpdraft) {bool spring=actor.Kit.TakeSpring();springScale=spring?1.35f:1;dive.Begin(spring?.72f:.62f, ref fallSpeed);}
                 else { evadeMode = 0; diving = false; }
             }
+            if(diving && DodgeTactics.Active(actor,DodgeTactic.SpringKnees)) dive.Rebound(ref fallSpeed);
             actor.SetDive(diving ? 1f : 0f);
             actor.SetLean(evading && evadeMode == 0 ? strafeSign : 0f);
             actor.SetShape(evading && evadeMode == 2 ? 1f : 0f, evading && evadeMode == 3 ? 1f : 0f);
@@ -386,7 +387,7 @@ namespace SuperDodgeball
             if (evading) direction = evadeDirection;
             if(DodgeApp.Active && DodgeApp.Instance.Venue)direction=DodgeApp.Instance.Venue.AvoidRollers(transform.position,direction);
             direction = Steer(direction);
-            float speed = Mathf.Min(5.8f, moveSpeed) * (charging || burstLeft > 0 ? 0.38f : 1f);
+            float speed = Mathf.Min(5.8f, moveSpeed) * (charging && DodgeTactics.Active(actor,DodgeTactic.ChargeRun) ? Mathf.Lerp(.9f,.7f,Charge) : charging || burstLeft > 0 ? .38f : 1f);
             if (evading && evadeMode >= 2) speed *= 0.3f;
             speed*=actor.Kit.RetreatSpeed(direction)*Mathf.Lerp(1f,.55f,actor.Kit.FlatAmount);
             if (diving) speed = dive.Speed*springScale;

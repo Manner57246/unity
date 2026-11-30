@@ -4,22 +4,25 @@ using UnityEngine;
 
 namespace SuperDodgeball
 {
-    public enum DodgeTactic { BankShot, Skipper, DodgeDouble, PocketDecoy, TeaSponsor, SmallTeam }
+    public enum DodgeTactic { BigBall, BounceBall, FinalBall, SpringKnees, ChargeRun, SmallTeam }
 
     public static class DodgeTactics
     {
-        public static readonly string[] Names = { "借墙得分", "贴地跳球", "擦肩双响", "替身保险", "茶水赞助", "迷你全队" };
-        public static readonly string[] Rarity = { "稀有", "普通", "传奇", "稀有", "普通", "史诗" };
+        public static readonly string[] Names = { "全员大球", "跳跳球", "最终球", "弹簧膝盖", "带球狂奔", "迷你全队" };
+        public enum Grade { Common, Rare, Epic, Legendary }
+        public static readonly Grade[] Grades = { Grade.Rare, Grade.Common, Grade.Legendary, Grade.Rare, Grade.Common, Grade.Epic };
+        public static readonly string[] GradeNames = { "普通", "稀有", "史诗", "传奇" };
         public static readonly Color[] Ink = { new Color(.12f,.38f,.53f), new Color(.27f,.35f,.27f),
             new Color(.60f,.31f,.06f), new Color(.12f,.38f,.53f),new Color(.27f,.35f,.27f),new Color(.45f,.22f,.54f) };
         public static readonly string[] Details = {
-            "普通球碰墙再命中\n这一球算 2 分",
-            "普通球首次落地\n贴着地面快速弹出",
-            "闪过近身来球\n下次普投多一颗斜球",
-            "每回合首次空手中球\n领一个假人替身",
-            "每回合首次空手得分\n领一杯裁判奶茶",
+            "普通球直径增大 35%\n从更宽的角度命中",
+            "普通球首次落地\n高高弹起，仍能命中",
+            "普通球出手后转弯\n追向前方对手",
+            "飞扑落地再按空格\n可以再弹起一次",
+            "蓄力时仍能跑动\n满蓄保留七成速度",
             "全队身形缩小 20%\n被球击中的范围也缩小"
         };
+        public static bool Active(DodgeActor actor,DodgeTactic tactic) => actor && DodgeApp.Active && DodgeApp.Instance.MatchRunning && DodgeApp.Instance.HasTactic(actor,tactic);
         public static bool Owns(int mask, DodgeTactic tactic) => (mask & (1 << (int)tactic)) != 0;
         public static string ListNames(int mask) => string.Join("、", Names.Where((_, i) => (mask & (1 << i)) != 0));
 
@@ -112,23 +115,51 @@ namespace SuperDodgeball
             Clubhouse.SetPhase(Page); Net.BroadcastLobby(); return true;
         }
         public static int Price(DodgeWeapon weapon) => weapon == DodgeWeapon.Rocket || weapon == DodgeWeapon.Coil ? 4 : 3;
-        public bool Shop(DodgeActor actor, DodgeWeapon weapon, DodgeItem item)
+        public static int ShopPrice(DodgeWeapon weapon, DodgeItem item) =>
+            weapon == DodgeWeapon.Standard ? 2 : Price(weapon);
+        public static int SellPrice(DodgeWeapon weapon, DodgeItem item) => ShopPrice(weapon,item)/2;
+        public bool Sell(DodgeActor actor,DodgeWeapon weapon,DodgeItem item) => Trade(actor,weapon,item,true,out _);
+        public bool Shop(DodgeActor actor,DodgeWeapon weapon,DodgeItem item) => Trade(actor,weapon,item,false,out _);
+
+        internal bool Trade(DodgeActor actor,DodgeWeapon weapon,DodgeItem item,bool sell,out string receipt)
         {
-            int slot = SeatOf(actor);
-            if (!IsHost || !Drafting || slot < 0) return false;
-            int team = Room.seats[slot].team;
-            if (team < 0 || !OwnRest(actor,team)) return false;
-            bool medicine = weapon == DodgeWeapon.Standard;
-            int price = medicine ? 2 : Price(weapon);
-            if (Room.funds[team] < price) return false;
-            if (medicine)
+            receipt="请在本队回合准备期间交易";
+            int slot=SeatOf(actor);
+            if(!actor || !IsHost || !Drafting || slot<0)return false;
+            int team=Room.seats[slot].team;
+            if(team<0 || team>1 || !OwnRest(actor,team))return false;
+            bool gear=weapon!=DodgeWeapon.Standard;
+            bool valid=gear ? weapon>=DodgeWeapon.Burst && weapon<=DodgeWeapon.Coil && item==DodgeItem.None
+                            : item>=DodgeItem.Soap && item<=DodgeItem.AirHorn;
+            if(!valid){receipt="货号无效";return false;}
+            string name=gear?DodgeArsenal.Names[(int)weapon]:DodgePartyKit.ItemNames[(int)item];
+            int price=sell?SellPrice(weapon,item):ShopPrice(weapon,item);
+            if(sell)
             {
-                if (!DodgePartyKit.Regulated(item) || actor.Kit.Item != DodgeItem.None) return false;
-                actor.Kit.Grant(item);
+                if(gear?actor.Arsenal.Weapon!=weapon:actor.Kit.Item!=item){receipt="未持有「"+name+"」";return false;}
+                if(!DodgePartyEffects.CanHandle(actor)){receipt="请等当前动作结束";return false;}
+                if(gear)actor.Arsenal.ResetEquipment();else actor.Kit.Grant(DodgeItem.None);
+                Room.funds[team]+=price;
             }
-            else if (weapon < DodgeWeapon.Burst || weapon > DodgeWeapon.Coil || !DodgePartyEffects.Instance.IssueWeapon(actor, weapon)) return false;
-            Room.funds[team] -= price;
-            Clubhouse.SetPhase(Page); Net.BroadcastLobby(); return true;
+            else
+            {
+                if(Room.funds[team]<price){receipt="队费不足，还差 "+(price-Room.funds[team])+" 币";return false;}
+                if(gear)
+                {
+                    if(actor.Arsenal.Weapon==weapon){receipt="已持有这件武器";return false;}
+                    if(!DodgePartyEffects.Instance.IssueWeapon(actor,weapon)){receipt="请等当前动作结束";return false;}
+                }
+                else
+                {
+                    if(actor.Kit.Item!=DodgeItem.None){receipt="道具位已满，可先回售手中道具";return false;}
+                    actor.Kit.Grant(item);
+                }
+                Room.funds[team]-=price;
+            }
+            receipt=(sell?"已回售 ":"已购入 ")+name+(sell?"  +":"  −")+price+" 币  ·  队费 "+Room.funds[team];
+            Clubhouse.SetPhase(Page);
+            Net.BroadcastLobby();
+            return true;
         }
         void BeginLeg(bool carryTraining)
         {

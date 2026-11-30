@@ -37,23 +37,16 @@ namespace SuperDodgeball
         void Awake(){actor=GetComponent<DodgeActor>();}
         public bool Has(DodgeSkill skill)=>DodgeApp.Active && (Skills&(1<<(int)skill))!=0;
         public bool DoubleReady { get; private set; }
-        bool receivedDecoy, receivedTea;
         public void ResetKit(bool inMatch, bool carryTraining = false)
         {
             ResetLockerItems();StarterClaimed=false; Item=DodgeItem.None;
-            DoubleReady=receivedDecoy=receivedTea=false;
+            DoubleReady=false;
             if (!carryTraining) { Skills=Experience=0; Points=inMatch?1:0; }
             LauncherAim=transform.position+transform.forward*12+Vector3.up;ArmedTime=0;ReturnTime=0;heavyFlat=false;FlatAmount=0;SpringReady=Flat=CounterReady=RelayReady=Swing=relayCooldown=0;
         }
         public bool StarterClaimed {get;private set;}
         public bool ClaimStarter(DodgeItem item){if(DodgeGame.IsReplica || StarterClaimed || Item!=DodgeItem.None || item==DodgeItem.None)return false;StarterClaimed=true;Grant(item);return true;}
         public void Grant(DodgeItem item){Item=item;}
-        public void RewardSupply(DodgeTactic tactic)
-        {
-            if (DodgeGame.IsReplica || Item != DodgeItem.None || !DodgeApp.Instance.HasTactic(actor, tactic)) return;
-            if (tactic == DodgeTactic.PocketDecoy && !receivedDecoy) { receivedDecoy = true; Grant(DodgeItem.Decoy); }
-            if (tactic == DodgeTactic.TeaSponsor && !receivedTea) { receivedTea = true; Grant(DodgeItem.Tea); }
-        }
         public bool TakeDouble()
         {
             if (!DoubleReady) return false;
@@ -78,7 +71,7 @@ namespace SuperDodgeball
         }
         public bool Use(Vector3 aim)
         {
-            if(!DodgeApp.Active || DodgeGame.IsReplica || DodgeApp.Instance.Page!=DodgePage.Playing || !DodgeGame.SimulationActive
+            if(!DodgeApp.Active || DodgeGame.IsReplica || (!DodgeApp.Instance.MatchRunning && !(DodgeApp.Instance.LessonItemDrill && actor.isPlayer && Item==DodgeItem.Cherries)) || !DodgeGame.SimulationActive
                 || actor.IsStunned || DodgeReferee.Restricted(actor) || Item==DodgeItem.None)return false;
             if(PantLeft>0 || BiteLeft>0)return false;
             var item=Item;
@@ -116,8 +109,6 @@ namespace SuperDodgeball
         {
             if(relayCooldown>0)return;
             relayCooldown=2.5f;Earn();
-            if (DodgeApp.Active && DodgeApp.Instance.MatchRunning && !DodgeGame.IsReplica &&
-                DodgeApp.Instance.HasTactic(actor, DodgeTactic.DodgeDouble)) DoubleReady = true;
             if(dive && Has(DodgeSkill.DiveRelay))RelayReady=2.2f;
         }
         public bool ConsumeRelay(){bool result=RelayReady>0;RelayReady=0;return result;}
@@ -163,16 +154,18 @@ namespace SuperDodgeball
             var app=DodgeApp.Instance;bool active=app.Page==DodgePage.Playing || app.Page==DodgePage.Staging;
             bool inRest=DodgeCourt.InRest(transform.position);
             if(!label)label=app.Clubhouse.WorldLabel("Loadout in world",transform,Vector3.up*2.8f,"",.045f,new Color(.2f,.28f,.3f));
-            string caption=!active?"":inRest && actor.isPlayer?(Item==DodgeItem.None?"投球选牌":ItemNames[(int)Item]+" · F")
-                :actor.isPlayer && DoubleReady?"双响就绪":actor.isPlayer && Item!=DodgeItem.None?ItemNames[(int)Item]+" · F":"";
+            string itemName=Item==DodgeItem.AirHorn && app.MatchRunning && app.CurrentVenue==DodgeVenue.Warehouse
+                ?"调度气喇叭":ItemNames[(int)Item];
+            string caption=!active?"":inRest && actor.isPlayer?(Item==DodgeItem.None?"投球选牌":itemName+" · F")
+                :actor.isPlayer && DoubleReady?"双响就绪":actor.isPlayer && Item!=DodgeItem.None?itemName+" · F":"";
             if(active && actor.isPlayer && actor.Arsenal.Weapon!=DodgeWeapon.Standard)
             {
-                string weapon=actor.Arsenal.WearingVest?(app.Referee.Phase==DodgeRefereePhase.Slacking?"尖叫鸭 · R 起爆":"尖叫鸭 · 等裁判摸鱼")
+                string weapon=actor.Arsenal.WearingVest?(app.Referee.Phase==DodgeRefereePhase.Slacking?"尖叫鸭 · R 起爆":"尖叫鸭 · 等"+app.Referee.VenueSpeaker+"转身")
                     :DodgeArsenal.Names[(int)actor.Arsenal.Weapon]+(DodgeCombat.IsMelee(actor.Arsenal.Weapon)?" · 可重复使用":actor.Arsenal.Charges==0?" · 空仓": " ×"+actor.Arsenal.Charges);
                 caption=caption.Length>0?weapon+"\n"+caption:weapon;
             }
             if(active && actor.isPlayer && Regulated(Item) && app.MatchRunning)
-                caption+="  ·  "+(app.Referee.SeesItem(actor)?"裁判看得见":"视线外");
+                caption+="  ·  "+(app.Referee.SeesItem(actor)?app.Referee.VenueSpeaker+"看得见":"视线外");
             if(active && actor.isPlayer)
             {
                 int slot=app.SeatOf(actor);
@@ -197,7 +190,7 @@ namespace SuperDodgeball
             string overhead = pocketCard ? "" : caption;
             if(label.text!=overhead)label.text=overhead;
             label.transform.rotation=DodgeGame.Instance.view.transform.rotation;
-            DrawPocket(active);
+            DrawPocket(active || (app.Page==DodgePage.Tutorial && actor.isPlayer && Item==DodgeItem.Cherries));
             if(!shoes)
             {
                 shoes=new GameObject("Spring shoe preview").transform;shoes.SetParent(transform,false);
